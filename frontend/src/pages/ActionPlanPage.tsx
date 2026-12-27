@@ -44,7 +44,7 @@ function StatusDropdown({
     <div className="relative">
       <button
         onClick={() => setOpen(!open)}
-        className="flex items-center gap-1 hover:opacity-80 transition-opacity"
+        className="flex min-h-[44px] items-center gap-1 hover:opacity-80 transition-opacity"
       >
         <span className={cn(
           'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold uppercase tracking-wide border',
@@ -122,10 +122,10 @@ function EditableCell({
             if (e.key === 'Escape') handleCancel()
           }}
         />
-        <button onClick={handleSave} className="p-1 text-success hover:bg-success/10 rounded" title="Guardar">
+        <button onClick={handleSave} className="inline-flex h-11 w-11 items-center justify-center text-success hover:bg-success/10 rounded" title="Guardar" aria-label="Guardar">
           <Check className="w-4 h-4" />
         </button>
-        <button onClick={handleCancel} className="p-1 text-error hover:bg-error/10 rounded" title="Cancelar">
+        <button onClick={handleCancel} className="inline-flex h-11 w-11 items-center justify-center text-error hover:bg-error/10 rounded" title="Cancelar" aria-label="Cancelar">
           <X className="w-4 h-4" />
         </button>
       </div>
@@ -135,7 +135,7 @@ function EditableCell({
   return (
     <div 
       onClick={() => setEditing(true)}
-      className="px-2 py-1 text-sm cursor-pointer hover:bg-secondary/50 rounded transition-colors min-h-[32px] flex items-center"
+      className="px-2 py-1 text-sm cursor-pointer hover:bg-secondary/50 rounded transition-colors min-h-[44px] flex items-center"
     >
       {value || <span className="text-muted-foreground italic">{placeholder}</span>}
     </div>
@@ -531,7 +531,7 @@ export function ActionPlanPage() {
                     <td className="py-3 px-4 text-right">
                       <button
                         onClick={() => handleDelete(plan.id)}
-                        className="p-2 text-error hover:bg-error/10 rounded transition-colors"
+                        className="inline-flex h-11 w-11 items-center justify-center text-error hover:bg-error/10 rounded transition-colors"
                         title="Eliminar"
                       >
                         <Trash2 className="w-4 h-4" />

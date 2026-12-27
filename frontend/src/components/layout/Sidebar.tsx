@@ -132,7 +132,7 @@ export function Sidebar({ collapsed, overdueCount = 0, adminLinks = [] }: Sideba
           onClick={toggleSidebar}
           aria-label={collapsed ? 'Expandir menú de navegación' : 'Contraer menú de navegación'}
           title={collapsed ? 'Expandir menú' : 'Contraer menú'}
-          className="flex h-9 w-9 items-center justify-center rounded-md text-white/60 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-colmayor-cyan focus-visible:ring-offset-2 focus-visible:ring-offset-colmayor-navy"
+          className="flex h-11 w-11 items-center justify-center rounded-md text-white/60 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-colmayor-cyan focus-visible:ring-offset-2 focus-visible:ring-offset-colmayor-navy"
         >
           {collapsed ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
         </button>
@@ -145,7 +145,7 @@ export function Sidebar({ collapsed, overdueCount = 0, adminLinks = [] }: Sideba
             className={cn(collapsed && groupIdx > 0 && 'border-t border-white/10 pt-3')}
           >
             {!collapsed && (
-              <p className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-white/40">
+              <p className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-white/70">
                 {group.label}
               </p>
             )}
@@ -200,7 +200,7 @@ export function Sidebar({ collapsed, overdueCount = 0, adminLinks = [] }: Sideba
         {adminLinks.length > 0 && (
           <div className={cn(collapsed && 'border-t border-white/10 pt-3')}>
             {!collapsed && (
-              <p className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-white/40">
+              <p className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-white/70">
                 Administración
               </p>
             )}

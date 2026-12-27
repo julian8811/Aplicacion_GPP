@@ -115,11 +115,11 @@ export function DashboardPage() {
                       className="transition-all duration-500"
                     />
                   </svg>
-                  <div className="absolute inset-0 flex flex-col items-center justify-center">
-                    <span className={`text-3xl font-bold ${getScoreColor(latestEval.general_pct)}`}>
+                  <div className="absolute inset-0 flex flex-col items-center justify-center pt-14">
+                    <span className={`text-2xl font-bold leading-none ${getScoreColor(latestEval.general_pct)}`}>
                       {latestEval.general_pct.toFixed(0)}%
                     </span>
-                    <span className="text-xs text-muted-foreground">general</span>
+                    <span className="mt-0.5 text-[11px] leading-none text-muted-foreground">general</span>
                   </div>
                 </div>
                 <p className="text-sm text-muted-foreground mt-4">

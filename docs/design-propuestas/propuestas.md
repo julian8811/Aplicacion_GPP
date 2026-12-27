@@ -1,0 +1,30 @@
+# 3 propuestas de diseño frontend · GPP Colegio Mayor de Antioquia
+
+Todas usan la identidad del Manual de Comunicaciones y Mercadeo V7: paleta institucional (`#172139`, `#108181`, `#B4C42C`, `#195855`, `#00AEAC`, `#FBBB28`, `#E9901E`), tipografía Montserrat, logos oficiales sin deformar/recolorear y pie “Vigilada por el Ministerio de Educación Nacional · I.U. Colegio Mayor de Antioquia”.
+
+Galería visual: `index.html`. Capturas: `screens/`.
+
+## A · Editorial institucional (implementada en la app)
+- Sidebar azul institucional con logo blanco y barra lima en el activo; lienzo claro; login split-screen azul/formulario.
+- Fortalezas: identidad fuerte, sobria, jerarquía clara.
+- A considerar: el sidebar oscuro ocupa 256px y pesa visualmente en pantallas medianas.
+- Mockup: implementación real en `frontend/`; capturas en `../design-colmayor/` y `screens/a-*.png`.
+
+## B · Académico claro (mockup navegable)
+- Papel marfil `#F7F5EF`, cabecera blanca con logo horizontal positivo, sidebar blanca con activo teal, tarjetas con líneas de acento lima/teal/cian/naranja, login en tarjeta de dos columnas bajo cabecera institucional.
+- Fortalezas: liviana, editorial, muy legible; sensación académica/documental.
+- A considerar: menor impacto de marca inicial; exige disciplina de espacios y jerarquía.
+- Archivos: `b-academico-claro/login.html`, `b-academico-claro/dashboard.html`.
+
+## C · Data-first moderno (mockup navegable)
+- Top nav azul sin sidebar, hero con degradado institucional y tarjetas KPI flotantes tipo bento; acentos cian/lima/naranja; login inmersivo en azul con tarjeta central y detalle de color.
+- Fortalezas: más ancho útil para gráficas/tablas; aspecto contemporáneo; KPIs y benchmarking protagonistas.
+- A considerar: más estímulo visual; en móvil la navegación superior necesita menú colapsable.
+- Archivos: `c-data-moderno/login.html`, `c-data-moderno/dashboard.html`.
+
+## Recomendación
+- **A**: conservar lo implementado si se prioriza formalidad y cero retrabajo.
+- **B**: mejor equilibrio para uso diario liviano y lectura de resultados.
+- **C**: preferida si el producto se orienta a tableros analíticos y benchmarking.
+
+Todas cumplen el manual; la decisión es de dirección visual, no de marca.

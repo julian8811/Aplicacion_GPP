@@ -1,0 +1,46 @@
+@font-face { font-family: 'Montserrat'; src: url('./fonts/Montserrat-Regular.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Montserrat'; src: url('./fonts/Montserrat-Medium.woff2') format('woff2'); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Montserrat'; src: url('./fonts/Montserrat-SemiBold.woff2') format('woff2'); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Montserrat'; src: url('./fonts/Montserrat-Bold.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: swap; }
+
+:root {
+  --navy: #172139;
+  --navy-700: #2B3D5C;
+  --navy-100: #E2E7F0;
+  --teal: #108181;
+  --teal-50: #EAF6F6;
+  --teal-100: #D0ECEC;
+  --teal-700: #0E5656;
+  --deep: #195855;
+  --lime: #B4C42C;
+  --lime-50: #F7F9E8;
+  --cyan: #00AEAC;
+  --cyan-50: #E6F9F9;
+  --yellow: #FBBB28;
+  --yellow-50: #FFFBEB;
+  --orange: #E9901E;
+  --orange-50: #FEF5EA;
+  --paper: #F7F5EF;
+  --bg: #F5F7F6;
+  --border: #D9E1E1;
+  --muted: #4B5A6E;
+  --error: #B42318;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body { font-family: 'Montserrat', ui-sans-serif, system-ui, sans-serif; color: var(--navy); -webkit-font-smoothing: antialiased; }
+a { color: inherit; text-decoration: none; }
+button, input { font-family: inherit; }
+button { cursor: pointer; border: 0; }
+img { display: block; max-width: 100%; }
+.icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.muted { color: var(--muted); }
+
+/* Shared form atoms used by proposal mockups */
+.field { display: block; margin-top: 18px; }
+.field span { display: block; font-size: 12px; font-weight: 600; color: var(--navy); margin-bottom: 7px; }
+.input { width: 100%; height: 46px; border: 1px solid var(--border); border-radius: 10px; padding: 0 14px; font-size: 13px; color: var(--navy); background: #fff; outline: none; }
+.input::placeholder { color: #8A96A8; }
+.input:focus { border-color: var(--teal); box-shadow: 0 0 0 3px rgba(16,129,129,.16); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }

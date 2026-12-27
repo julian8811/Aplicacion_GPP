@@ -34,22 +34,20 @@ export function LoginPage() {
 
   return (
     <AuthLayout>
-      <div className="rounded-lg border border-border bg-white p-6 shadow-ambient sm:p-8">
-        <div className="mb-6">
-          <span className="inline-flex items-center gap-2 rounded-full border border-colmayor-teal-200 bg-colmayor-teal-50 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-colmayor-teal-800">
-            <span className="h-1.5 w-1.5 rounded-full bg-colmayor-lime" aria-hidden="true" />
-            Acceso institucional
-          </span>
-          <h1 className="mt-3 text-2xl font-bold tracking-tight text-foreground">Iniciar Sesión</h1>
-          <p className="mt-1.5 text-sm text-muted-foreground">
-            Ingresa con tu cuenta para continuar en GPP.
-          </p>
-        </div>
+      <div>
+        <span className="inline-flex items-center gap-2 rounded-full border border-colmayor-teal-100 bg-colmayor-teal-50 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-colmayor-teal-700">
+          <span className="h-1.5 w-1.5 rounded-full bg-colmayor-lime" aria-hidden="true" />
+          Acceso institucional
+        </span>
+        <h1 className="mt-5 text-3xl font-bold tracking-[-0.03em] text-foreground">Iniciar sesión</h1>
+        <p className="mt-2 text-sm leading-7 text-muted-foreground">
+          Ingresa con tu cuenta para continuar en el panel de gestión.
+        </p>
 
-        <form className="space-y-5" onSubmit={handleSubmit}>
-          <div className="space-y-4">
+        <form className="mt-7" onSubmit={handleSubmit}>
+          <div className="space-y-5">
             <div className="space-y-2">
-              <label htmlFor="email" className="block text-sm font-medium text-foreground">
+              <label htmlFor="email" className="block text-xs font-semibold text-foreground">
                 Correo electrónico
               </label>
               <Input
@@ -57,14 +55,14 @@ export function LoginPage() {
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="tu@email.com"
+                placeholder="tu@colmayor.edu.co"
                 autoComplete="email"
                 required
               />
             </div>
 
             <div className="space-y-2">
-              <label htmlFor="password" className="block text-sm font-medium text-foreground">
+              <label htmlFor="password" className="block text-xs font-semibold text-foreground">
                 Contraseña
               </label>
               <Input
@@ -79,17 +77,18 @@ export function LoginPage() {
             </div>
           </div>
 
-          <div className="space-y-3">
+          <div className="mt-7 space-y-0">
             <Button
               type="submit"
+              variant="brand"
               size="lg"
-              className="w-full"
+              className="w-full rounded-md"
               disabled={isLoading}
             >
-              {isLoading ? 'Iniciando sesión...' : 'Iniciar Sesión'}
+              {isLoading ? 'Iniciando sesión...' : 'Iniciar sesión'}
             </Button>
 
-            <div className="relative py-1 text-center">
+            <div className="relative mt-5 py-1 text-center">
               <span className="absolute inset-0 flex items-center" aria-hidden="true">
                 <span className="w-full border-t border-border" />
               </span>
@@ -99,8 +98,8 @@ export function LoginPage() {
             </div>
 
             <Link
-              to="/login?mode=guest"
-              className="flex h-11 w-full items-center justify-center rounded-md border border-border bg-white px-4 text-sm font-medium text-foreground transition-colors hover:border-colmayor-teal-300 hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-colmayor-teal focus-visible:ring-offset-2 focus-visible:ring-offset-background active:translate-y-px"
+              to="/dashboard?mode=guest"
+              className="mt-3 flex h-12 w-full items-center justify-center rounded-md border border-border bg-white px-4 text-sm font-semibold text-foreground transition-colors hover:border-colmayor-teal-300 hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-colmayor-teal focus-visible:ring-offset-2 focus-visible:ring-offset-white active:translate-y-px"
             >
               Continuar como invitado
             </Link>

@@ -54,7 +54,7 @@ export function AppShell() {
       {/* Top bar */}
       <header
         className={cn(
-          'fixed right-0 top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-border bg-white/95 px-4 backdrop-blur transition-all duration-300 supports-[backdrop-filter]:bg-white/90',
+          'fixed right-0 top-0 z-30 flex h-[70px] items-center justify-between gap-3 border-b border-colmayor-navy/[0.07] bg-white/86 px-4 backdrop-blur transition-all duration-300 supports-[backdrop-filter]:bg-white/86 lg:px-[34px]',
           isMobile ? 'left-0' : sidebarCollapsed ? 'left-16' : 'left-64'
         )}
       >
@@ -83,13 +83,10 @@ export function AppShell() {
               <span className="text-sm font-bold tracking-tight text-colmayor-navy">GPP</span>
             </div>
           ) : (
-            <div className="flex min-w-0 items-center gap-2">
-              <span className="truncate text-sm font-semibold tracking-tight text-colmayor-navy">
-                Gestión Por Procesos
-              </span>
-              <span className="hidden h-4 w-px bg-border lg:block" aria-hidden="true" />
-              <span className="hidden text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground lg:block">
-                Evaluación institucional
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span className="h-1.5 w-1.5 rounded-full bg-colmayor-lime" aria-hidden="true" />
+              <span className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                Panel de gestión
               </span>
             </div>
           )}
@@ -108,11 +105,11 @@ export function AppShell() {
       <main
         id="main-content"
         className={cn(
-          'flex min-h-[100dvh] flex-col pt-16 transition-all duration-300',
+          'flex min-h-[100dvh] flex-col pt-[70px] transition-all duration-300',
           isMobile ? 'ml-0 pb-20' : sidebarCollapsed ? 'ml-16' : 'ml-64'
         )}
       >
-        <div className="mx-auto w-full max-w-[1600px] flex-1 p-4 sm:p-6 lg:p-8">
+        <div className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6 lg:px-[34px] lg:py-[30px]">
           <Suspense fallback={<PageLoader />}>
             <Outlet />
           </Suspense>

@@ -43,7 +43,7 @@ export function BottomNav({ overdueCount = 0 }: BottomNavProps) {
               aria-current={isActive ? 'page' : undefined}
               className={cn(
                 'relative flex h-full flex-1 flex-col items-center justify-center gap-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-colmayor-teal',
-                isActive ? 'text-colmayor-navy' : 'text-muted-foreground hover:text-colmayor-navy'
+                isActive ? 'text-colmayor-teal-700' : 'text-muted-foreground hover:text-colmayor-teal-700'
               )}
             >
               {isActive && (

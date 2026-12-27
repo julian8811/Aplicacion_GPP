@@ -77,21 +77,23 @@ export function Sidebar({ collapsed, overdueCount = 0, adminLinks = [] }: Sideba
 
   const linkClasses = (isActive: boolean) =>
     cn(
-      'group relative flex items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-colmayor-cyan focus-visible:ring-offset-2 focus-visible:ring-offset-colmayor-navy',
+      'group relative flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-colmayor-cyan focus-visible:ring-offset-2 focus-visible:ring-offset-transparent',
       collapsed && 'justify-center px-0',
-      isActive ? 'bg-white/10 text-white' : 'text-white/65 hover:bg-white/5 hover:text-white'
+      isActive
+        ? 'bg-white/[0.14] font-semibold text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.16)]'
+        : 'text-white/80 hover:bg-white/[0.08] hover:text-white'
     )
 
   return (
     <aside
       className={cn(
-        'fixed left-0 top-0 z-40 flex h-[100dvh] flex-col bg-colmayor-navy text-white transition-all duration-300',
+        'side-panel fixed left-0 top-0 z-40 flex h-[100dvh] flex-col text-white transition-all duration-300',
         collapsed ? 'w-16' : 'w-64'
       )}
     >
       <div
         className={cn(
-          'flex shrink-0 border-b border-white/10',
+          'flex shrink-0 border-b border-white/15',
           collapsed ? 'flex-col items-center gap-2 px-2 py-3' : 'items-start justify-between gap-2 px-3 py-4'
         )}
       >
@@ -99,7 +101,7 @@ export function Sidebar({ collapsed, overdueCount = 0, adminLinks = [] }: Sideba
           <div className="min-w-0">
             <Link
               to="/dashboard"
-              className="inline-flex rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-colmayor-cyan focus-visible:ring-offset-2 focus-visible:ring-offset-colmayor-navy"
+              className="inline-flex rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-colmayor-cyan focus-visible:ring-offset-2 focus-visible:ring-offset-transparent"
               aria-label="GPP · Inicio"
             >
               <img
@@ -110,14 +112,14 @@ export function Sidebar({ collapsed, overdueCount = 0, adminLinks = [] }: Sideba
             </Link>
             <div className="mt-2 flex items-baseline gap-1.5">
               <span className="text-sm font-bold tracking-tight text-white">GPP</span>
-              <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-white/55">
+              <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-white/65">
                 Gestión Por Procesos
               </span>
             </div>
           </div>
         ) : (
           <div
-            className="flex h-9 w-9 items-center justify-center rounded-lg bg-white p-1"
+            className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 bg-white/10 p-1.5"
             title="I.U. Colegio Mayor de Antioquia"
           >
             <img
@@ -132,7 +134,7 @@ export function Sidebar({ collapsed, overdueCount = 0, adminLinks = [] }: Sideba
           onClick={toggleSidebar}
           aria-label={collapsed ? 'Expandir menú de navegación' : 'Contraer menú de navegación'}
           title={collapsed ? 'Expandir menú' : 'Contraer menú'}
-          className="flex h-11 w-11 items-center justify-center rounded-md text-white/60 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-colmayor-cyan focus-visible:ring-offset-2 focus-visible:ring-offset-colmayor-navy"
+          className="flex h-11 w-11 items-center justify-center rounded-md text-white/70 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-colmayor-cyan focus-visible:ring-offset-2 focus-visible:ring-offset-transparent"
         >
           {collapsed ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
         </button>
@@ -142,10 +144,10 @@ export function Sidebar({ collapsed, overdueCount = 0, adminLinks = [] }: Sideba
         {navGroups.map((group, groupIdx) => (
           <div
             key={group.label}
-            className={cn(collapsed && groupIdx > 0 && 'border-t border-white/10 pt-3')}
+            className={cn(collapsed && groupIdx > 0 && 'border-t border-white/15 pt-3')}
           >
             {!collapsed && (
-              <p className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-white/70">
+              <p className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-white/75">
                 {group.label}
               </p>
             )}
@@ -176,14 +178,14 @@ export function Sidebar({ collapsed, overdueCount = 0, adminLinks = [] }: Sideba
                       aria-hidden="true"
                       className={cn(
                         'shrink-0 transition-colors',
-                        isActive ? 'text-colmayor-lime' : 'text-white/60 group-hover:text-white'
+                        isActive ? 'text-white' : 'text-white/70 group-hover:text-white'
                       )}
                     />
                     {!collapsed && <span>{item.label}</span>}
                     {showBadge && (
                       <span
                         className={cn(
-                          'absolute flex items-center justify-center rounded-full bg-error text-[10px] font-bold text-white ring-2 ring-colmayor-navy',
+                          'absolute flex items-center justify-center rounded-full bg-colmayor-lime text-[10px] font-bold text-colmayor-navy ring-2 ring-white/20',
                           collapsed ? '-right-1 -top-1 h-4 min-w-4 px-0.5' : '-top-1 right-1 h-5 min-w-5 px-1'
                         )}
                       >
@@ -198,9 +200,9 @@ export function Sidebar({ collapsed, overdueCount = 0, adminLinks = [] }: Sideba
         ))}
 
         {adminLinks.length > 0 && (
-          <div className={cn(collapsed && 'border-t border-white/10 pt-3')}>
+          <div className={cn(collapsed && 'border-t border-white/15 pt-3')}>
             {!collapsed && (
-              <p className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-white/70">
+              <p className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-white/75">
                 Administración
               </p>
             )}
@@ -230,7 +232,7 @@ export function Sidebar({ collapsed, overdueCount = 0, adminLinks = [] }: Sideba
                       aria-hidden="true"
                       className={cn(
                         'shrink-0 transition-colors',
-                        isActive ? 'text-colmayor-lime' : 'text-white/60 group-hover:text-white'
+                        isActive ? 'text-white' : 'text-white/70 group-hover:text-white'
                       )}
                     />
                     {!collapsed && <span>{item.label}</span>}
@@ -243,9 +245,9 @@ export function Sidebar({ collapsed, overdueCount = 0, adminLinks = [] }: Sideba
       </nav>
 
       {!collapsed && (
-        <div className="shrink-0 border-t border-white/10 px-4 py-3 text-[10px] leading-relaxed text-white/50">
+        <div className="shrink-0 border-t border-white/15 px-4 py-3 text-[10px] leading-relaxed text-white/65">
           <p>Vigilada por el Ministerio de Educación Nacional</p>
-          <p className="mt-0.5 font-medium text-white/70">I.U. Colegio Mayor de Antioquia</p>
+          <p className="mt-0.5 font-semibold text-white/85">I.U. Colegio Mayor de Antioquia</p>
         </div>
       )}
     </aside>

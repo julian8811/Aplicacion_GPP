@@ -115,7 +115,7 @@ export default {
           foreground: "#FFFFFF",
         },
         secondary: {
-          DEFAULT: "#F1F4F3",
+          DEFAULT: "#EEF4F3",
           foreground: "#172139",
         },
         accent: {
@@ -123,27 +123,27 @@ export default {
           foreground: "#FFFFFF",
         },
         muted: {
-          DEFAULT: "#EEF2F1",
+          DEFAULT: "#EEF4F3",
           foreground: "#4B5A6E",
         },
         success: "#195855",
         warning: "#A85E0C",
         error: "#B42318",
         info: "#0B6E6E",
-        border: "#D9E1E1",
-        background: "#F5F7F6",
+        border: "#DCE6E4",
+        background: "#F2F6F5",
         foreground: "#172139",
       },
       borderColor: {
-        DEFAULT: "#D9E1E1",
+        DEFAULT: "#DCE6E4",
       },
       divideColor: {
-        DEFAULT: "#D9E1E1",
+        DEFAULT: "#DCE6E4",
       },
       borderRadius: {
-        lg: "16px",
-        md: "8px",
-        sm: "4px",
+        lg: "20px",
+        md: "11px",
+        sm: "6px",
       },
       fontFamily: {
         sans: ["Montserrat", "ui-sans-serif", "system-ui", "-apple-system", "Segoe UI", "sans-serif"],

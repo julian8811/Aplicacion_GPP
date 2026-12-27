@@ -81,18 +81,27 @@
 
 @layer utilities {
   .bento-card {
-    @apply bg-white p-6 rounded-lg border border-border shadow-ambient mb-6;
+    @apply bg-white p-6 rounded-lg border border-colmayor-navy/[0.07] mb-6;
+    @apply shadow-[0_12px_30px_-24px_rgba(23,33,57,0.28)];
     @apply transition-all duration-200 ease-out;
     @apply hover:-translate-y-0.5 hover:shadow-lift hover:border-colmayor-teal-200;
   }
 
-  /* Institutional dark surface for auth brand panel */
+  /* Institutional teal surface for auth brand panel (design direction E) */
   .auth-panel {
-    background-color: #172139;
+    background-color: #195855;
     background-image:
-      radial-gradient(circle at 12% 10%, rgba(0, 174, 172, 0.2), transparent 45%),
-      radial-gradient(circle at 90% 85%, rgba(180, 196, 44, 0.14), transparent 42%),
-      linear-gradient(160deg, #172139 0%, #1d2c48 55%, #14363f 100%);
+      radial-gradient(circle at 85% 15%, rgba(0, 174, 172, 0.45), transparent 40%),
+      radial-gradient(circle at 10% 95%, rgba(180, 196, 44, 0.22), transparent 42%),
+      linear-gradient(152deg, #195855 0%, #108181 58%, #172139 130%);
+  }
+
+  /* Deep teal sidebar surface (design direction E) */
+  .side-panel {
+    background-color: #195855;
+    background-image:
+      radial-gradient(circle at 20% 0%, rgba(0, 174, 172, 0.3), transparent 45%),
+      linear-gradient(170deg, #195855 0%, #12807f 58%, #172139 130%);
   }
 }
 

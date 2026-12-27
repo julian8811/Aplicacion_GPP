@@ -85,7 +85,7 @@ export interface ProcessRecord {
   name: string
   description?: string | null
   category: ProcessCategory
-  aspect: string
+  aspect: string | null
   responsible?: string | null
   inputs?: string | null
   outputs?: string | null

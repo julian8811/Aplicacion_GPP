@@ -1,5 +1,5 @@
 from fastapi import APIRouter, HTTPException, Depends
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from typing import Literal, Optional
 from app.core.dependencies import get_current_user
 from app.core.supabase import get_db
@@ -29,6 +29,13 @@ class ProcessUpdate(BaseModel):
     outputs: Optional[str] = None
     interactions: Optional[str] = None
     criticality: Optional[Literal["alta", "media", "baja"]] = None
+
+    @model_validator(mode="after")
+    def reject_null_non_nullable_fields(self):
+        for field in ("name", "category", "criticality"):
+            if field in self.model_fields_set and getattr(self, field) is None:
+                raise ValueError(f"{field} cannot be null")
+        return self
 
 
 @router.get("")
@@ -90,9 +97,6 @@ async def update_process(process_id: str, data: ProcessUpdate, user: dict = Depe
         raise HTTPException(status_code=404, detail="Process not found")
 
     update_data = data.model_dump(exclude_unset=True)
-    if "name" in update_data and update_data["name"] is None:
-        # name is NOT NULL; ignore an explicit null instead of clearing it
-        update_data.pop("name")
     if not update_data:
         return existing.data[0]
     updated = (

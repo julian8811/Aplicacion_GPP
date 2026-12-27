@@ -210,7 +210,7 @@ export interface GuestProcess {
   name: string
   description: string | null
   category: 'PA' | 'PO'
-  aspect: string
+  aspect: string | null
   responsible: string | null
   inputs: string | null
   outputs: string | null
@@ -296,11 +296,11 @@ const RECOMENDACIONES: Record<string, Record<string, string>> = {
     'Procesos documentados': 'Iniciar la estandarización de procesos críticos mediante flujogramas y perfiles de cargo.',
   },
   'DIRECCIÓN': {
-    'Liderazgo organizacional': 'Desarrollar un programa de capacitación en liderazgo situacional para supervisores y jefes.',
+    'Liderazgo organizacional': 'Desarrollar un programa de capacitación en liderazgo situacional para supervisores y jefes de cocina.',
     'Canales de comunicación efectivos': 'Implementar un tablero de gestión visual y herramientas digitales de comunicación interna.',
   },
   'CONTROL': {
-    'Sistemas de control': 'Implementar un Cuadro de Mando Integral con indicadores financieros y operativos.',
+    'Sistemas de control': 'Implementar un Cuadro de Mando Integral (Balanced Scorecard) con indicadores financieros y operativos.',
     'Auditorías internas': 'Programar auditorías cruzadas entre departamentos para asegurar la objetividad.',
   },
   'LOGÍSTICA DE COMPRAS': {
@@ -308,12 +308,12 @@ const RECOMENDACIONES: Record<string, Record<string, string>> = {
     'Gestión de inventarios': 'Implementar un software de gestión de inventarios con alertas de stock mínimo.',
   },
   'GESTIÓN DE PRODUCCIÓN': {
-    'Equipos': 'Establecer un plan de mantenimiento preventivo anual de equipos.',
+    'Equipos': 'Establecer un plan de mantenimiento preventivo anual y renovar equipos con baja eficiencia energética.',
     'Infraestructura': 'Rediseñar el flujo de la cocina bajo el principio de marcha adelante.',
     'Control de la producción': 'Digitalizar el registro de tiempos y temperaturas durante el servicio.',
   },
   'LOGÍSTICA EXTERNA': {
-    'Distribución': 'Implementar encuestas de satisfacción digitales (NPS) y protocolos de recuperación de servicio.',
+    'Distribución': 'Implementar encuestas de satisfacción digitales (NPS) y protocolos de recuperación de servicios fallidos.',
   },
 }
 
@@ -324,43 +324,57 @@ export const MATURITY_LEVELS = [
     code: 'N1',
     label: 'Inicial',
     max: 20,
-    description: 'Los procesos son incipientes, informales y dependen de esfuerzos individuales.',
+    description: 'Nivel inicial: practicas no formalizadas y resultados sin medicion.',
   },
   {
     level: 2,
     code: 'N2',
     label: 'Básico',
     max: 40,
-    description: 'Existen prácticas básicas y algunos controles documentados, sin estandarización completa.',
+    description: 'Nivel basico: practicas iniciales en proceso de estandarizacion.',
   },
   {
     level: 3,
     code: 'N3',
     label: 'Definido',
     max: 60,
-    description: 'Los procesos clave están definidos, documentados y comunicados de forma consistente.',
+    description: 'Nivel definido: procesos documentados con control parcial.',
   },
   {
     level: 4,
     code: 'N4',
     label: 'Gestionado',
     max: 80,
-    description: 'Los procesos se miden con indicadores y se gestionan de forma sistemática.',
+    description: 'Nivel gestionado: procesos medidos y controlados sistematicamente.',
   },
   {
     level: 5,
     code: 'N5',
     label: 'Optimizado',
     max: 100,
-    description: 'La mejora continua es sostenida, basada en datos e innovación.',
+    description: 'Nivel optimizado: mejora continua basada en datos.',
   },
 ] as const
 
-const MATURITY_DEFAULT_NEXT_ACTION =
-  'Consolidar la medición de indicadores y documentar las acciones de mejora para avanzar al siguiente nivel.'
+const MATURITY_GENERIC_NEXT_ACTION =
+  'Definir y ejecutar acciones de mejora sobre este aspecto para aumentar su nivel de madurez.'
 
+const MATURITY_TOP_NEXT_ACTION =
+  'Mantener el nivel alcanzado y replicar las mejores practicas en toda la organizacion.'
+
+// Round to one decimal using the same binary-double, ties-to-even semantics as
+// Python's round(value, 1), so guest mode matches backend/app/*.py exactly.
 function round1(value: number): number {
-  return Math.round(value * 10) / 10
+  if (!Number.isFinite(value)) return value
+  const sign = value < 0 ? -1 : 1
+  const abs = Math.abs(value)
+  const [intPart, frac = ''] = abs.toFixed(19).split('.')
+  const scaled = Number(intPart) * 10 + Number(frac[0] || '0')
+  const rest = frac.slice(1)
+  const half = '5' + '0'.repeat(Math.max(0, rest.length - 1))
+  let rounded = scaled
+  if (rest > half || (rest === half && scaled % 2 === 1)) rounded += 1
+  return (sign * rounded) / 10
 }
 
 export function maturityLevelForPct(pct: number) {
@@ -381,27 +395,28 @@ function recommendationForAspect(aspect: string): string | null {
 
 function buildMaturitySummary(
   rawPct: number,
-  nextAction: string | null,
-  includeMeta: boolean
+  nextActionFor: (level: number, nextLevel: number | null) => string
 ): MaturitySummary {
   const pct = round1(Math.max(0, Math.min(100, Number(rawPct) || 0)))
   const current = maturityLevelForPct(pct)
   const next = MATURITY_LEVELS.find((level) => level.level === current.level + 1)
-  const gap = next ? Math.max(0.1, round1(current.max - pct)) : null
-  const summary: MaturitySummary = {
+  const gap = next ? Math.max(0, round1(current.max - pct)) : null
+  return {
     pct,
     level: current.level,
+    code: current.code,
     label: current.label,
+    description: current.description,
     next_level: next ? next.level : null,
     next_label: next ? next.label : null,
     gap_to_next: gap,
-    next_action: next ? nextAction : null,
+    next_action: nextActionFor(current.level, next ? next.level : null),
   }
-  if (includeMeta) {
-    summary.code = current.code
-    summary.description = current.description
-  }
-  return summary
+}
+
+function overallNextAction(level: number, nextLevel: number | null): string {
+  if (level === 5 || nextLevel === null) return MATURITY_TOP_NEXT_ACTION
+  return `Priorizar acciones sobre los aspectos con mayor brecha para avanzar al nivel N${nextLevel}.`
 }
 
 export function computeMaturity(
@@ -409,19 +424,16 @@ export function computeMaturity(
   breakdown: Record<string, number>
 ): Maturity {
   const byAspect: Record<string, MaturitySummary> = {}
-  let weakest: { aspect: string; pct: number } | null = null
 
   for (const [aspect, value] of Object.entries(breakdown || {})) {
-    const pct = round1(Math.max(0, Math.min(100, Number(value) || 0)))
-    byAspect[aspect] = buildMaturitySummary(pct, recommendationForAspect(aspect), false)
-    if (!weakest || pct < weakest.pct) weakest = { aspect, pct }
+    byAspect[aspect] = buildMaturitySummary(
+      value,
+      () => recommendationForAspect(aspect) || MATURITY_GENERIC_NEXT_ACTION
+    )
   }
 
-  const overallAction =
-    (weakest ? recommendationForAspect(weakest.aspect) : null) || MATURITY_DEFAULT_NEXT_ACTION
-
   return {
-    overall: buildMaturitySummary(overallPct, overallAction, true),
+    overall: buildMaturitySummary(overallPct, overallNextAction),
     by_aspect: byAspect,
   }
 }
@@ -433,55 +445,58 @@ export const ISO_CHAPTERS: Array<{
   code: string
   title: string
   description: string
-  aspects: string[]
 }> = [
   {
     code: '4',
     title: 'Contexto de la organización',
-    description: 'Comprensión del contexto, partes interesadas y alcance del sistema de gestión.',
-    aspects: ['PLANEACIÓN'],
+    description: 'Comprensión de la organización y su contexto, partes interesadas y alcance del sistema de gestión.',
   },
   {
     code: '5',
     title: 'Liderazgo',
-    description: 'Compromiso de la dirección, política de calidad y roles con responsabilidad.',
-    aspects: ['DIRECCIÓN'],
+    description: 'Compromiso de la alta dirección, política de calidad, roles y responsabilidades.',
   },
   {
     code: '6',
     title: 'Planificación',
-    description: 'Objetivos de calidad, riesgos y oportunidades, y planificación de cambios.',
-    aspects: ['PLANEACIÓN', 'CONTROL'],
+    description: 'Riesgos y oportunidades, objetivos de calidad y planificación de cambios.',
   },
   {
     code: '7',
     title: 'Apoyo',
-    description: 'Recursos, competencia, comunicación e información documentada.',
-    aspects: ['ORGANIZACIÓN'],
+    description: 'Recursos, competencia, toma de conciencia, comunicación e información documentada.',
   },
   {
     code: '8',
     title: 'Operación',
-    description: 'Planificación y control operacional, productos y servicios, y proveedores externos.',
-    aspects: ['LOGÍSTICA DE COMPRAS', 'GESTIÓN DE PRODUCCIÓN', 'LOGÍSTICA EXTERNA'],
+    description: 'Planificación y control operacional, requisitos, diseño, compras y producción.',
   },
   {
     code: '9',
     title: 'Evaluación del desempeño',
-    description: 'Seguimiento, medición, análisis, evaluación y auditoría interna.',
-    aspects: ['CONTROL'],
+    description: 'Seguimiento, medición, auditoría interna y revisión por la dirección.',
   },
   {
     code: '10',
     title: 'Mejora',
     description: 'No conformidad, acción correctiva y mejora continua.',
-    aspects: ['CONTROL', 'DIRECCIÓN'],
   },
 ]
 
+// Mirrors backend/app/standards.py ASPECT_TO_CHAPTERS exactly.
+export const ASPECT_TO_CHAPTERS: Record<string, string[]> = {
+  'PLANEACIÓN': ['4', '5', '6'],
+  'ORGANIZACIÓN': ['5', '7'],
+  'DIRECCIÓN': ['5', '7'],
+  'CONTROL': ['9', '10'],
+  'LOGÍSTICA DE COMPRAS': ['8'],
+  'GESTIÓN DE PRODUCCIÓN': ['7', '8'],
+  'LOGÍSTICA EXTERNA': ['8', '9'],
+}
+
 export function standardsStatusForPct(pct: number): 'Cumple' | 'Parcial' | 'Brecha' {
   if (pct >= 75) return 'Cumple'
-  if (pct >= 60) return 'Parcial'
+  if (pct >= 50) return 'Parcial'
   return 'Brecha'
 }
 
@@ -489,13 +504,26 @@ export function computeStandards(evaluation: GuestEvaluation): StandardsResponse
   const paBreakdown = computeBreakdown(evaluation.evaluaciones_pa || {}, MATRIZ_PA)
   const poBreakdown = computeBreakdown(evaluation.evaluaciones_po || {}, MATRIZ_PO)
 
-  const chapters: StandardChapter[] = ISO_CHAPTERS.map((chapter) => {
-    const aspects = chapter.aspects.map((aspect) => {
-      const category: 'PA' | 'PO' = Object.prototype.hasOwnProperty.call(paBreakdown, aspect) ? 'PA' : 'PO'
-      const raw = category === 'PA' ? paBreakdown[aspect] : poBreakdown[aspect]
-      const pct = round1(Math.max(0, Math.min(100, Number(raw) || 0)))
-      return { aspect, pct, category }
+  const allAspects: Array<{ aspect: string; pct: number; category: 'PA' | 'PO' }> = []
+  for (const [aspect, value] of Object.entries(paBreakdown)) {
+    allAspects.push({
+      aspect,
+      pct: round1(Math.max(0, Math.min(100, Number(value) || 0))),
+      category: 'PA',
     })
+  }
+  for (const [aspect, value] of Object.entries(poBreakdown)) {
+    allAspects.push({
+      aspect,
+      pct: round1(Math.max(0, Math.min(100, Number(value) || 0))),
+      category: 'PO',
+    })
+  }
+
+  const chapters: StandardChapter[] = ISO_CHAPTERS.map((chapter) => {
+    const aspects = allAspects.filter((item) =>
+      (ASPECT_TO_CHAPTERS[item.aspect] || []).includes(chapter.code)
+    )
     const compliancePct =
       aspects.length > 0
         ? round1(aspects.reduce((sum, item) => sum + item.pct, 0) / aspects.length)
@@ -510,9 +538,15 @@ export function computeStandards(evaluation: GuestEvaluation): StandardsResponse
     }
   })
 
+  const mappedPcts = allAspects
+    .filter((item) => (ASPECT_TO_CHAPTERS[item.aspect] || []).length > 0)
+    .map((item) => item.pct)
+  const overallPct =
+    mappedPcts.length > 0 ? round1(mappedPcts.reduce((sum, pct) => sum + pct, 0) / mappedPcts.length) : 0
+
   return {
     framework: ISO_FRAMEWORK_LABEL,
-    overall_pct: round1(Math.max(0, Math.min(100, Number(evaluation.general_pct) || 0))),
+    overall_pct: overallPct,
     chapters,
   }
 }

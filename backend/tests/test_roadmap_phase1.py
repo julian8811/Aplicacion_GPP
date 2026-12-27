@@ -330,6 +330,20 @@ def test_processes_get_update_delete_ownership(api_client, fake_db):
 
     assert api_client.put("/api/processes/proc-po", json={"criticality": "extrema"}).status_code == 422
 
+    # Explicit nulls are rejected for non-nullable fields (no silent no-op).
+    assert api_client.put("/api/processes/proc-po", json={"name": None}).status_code == 422
+    assert api_client.put("/api/processes/proc-po", json={"category": None}).status_code == 422
+    assert api_client.put("/api/processes/proc-po", json={"criticality": None}).status_code == 422
+    unchanged = [p for p in fake_db.tables["processes"] if p["id"] == "proc-po"][0]
+    assert unchanged["name"] == "Zeta"
+    assert unchanged["category"] == "PO"
+    assert unchanged["criticality"] == "baja"
+
+    # Nullable fields still clear correctly, including aspect.
+    cleared = api_client.put("/api/processes/proc-po", json={"aspect": None})
+    assert cleared.status_code == 200
+    assert cleared.json()["aspect"] is None
+
     deleted = api_client.delete("/api/processes/proc-po")
     assert deleted.status_code == 200
     assert not [p for p in fake_db.tables["processes"] if p["id"] == "proc-po"]
@@ -568,6 +582,86 @@ def test_pdf_endpoint_passes_maturity_standards_and_trend(api_client, seed_db, f
     response = api_client.get("/api/pdf/ev-own")
     assert response.status_code == 200
     assert captured["trend"] == {"previous_general_pct": 60.0, "delta": 15.5}
+
+
+def test_pdf_previous_evaluation_excludes_same_date_tie_and_future(
+    api_client, seed_db, fake_db, monkeypatch
+):
+    captured = {}
+    monkeypatch.setattr(
+        pdf_module,
+        "crear_pdf_auditoria",
+        lambda **kwargs: captured.update(kwargs) or b"%PDF-1.4",
+    )
+    fake_db.tables["evaluations"].extend(
+        [
+            {
+                "id": "ev-tie",
+                "owner_id": "user-a",
+                "fecha": "2026-05-01",
+                "general_pct": 70.0,
+                "evaluaciones_pa": {},
+                "evaluaciones_po": {},
+            },
+            {
+                "id": "ev-old",
+                "owner_id": "user-a",
+                "fecha": "2026-04-01",
+                "general_pct": 60.0,
+                "evaluaciones_pa": {},
+                "evaluaciones_po": {},
+            },
+            {
+                "id": "ev-new",
+                "owner_id": "user-a",
+                "fecha": "2026-06-01",
+                "general_pct": 90.0,
+                "evaluaciones_pa": {},
+                "evaluaciones_po": {},
+            },
+        ]
+    )
+    assert api_client.get("/api/pdf/ev-own").status_code == 200
+    assert captured["trend"] == {"previous_general_pct": 60.0, "delta": 15.5}
+
+
+def test_pdf_previous_evaluation_tie_only_and_missing_current_date(
+    api_client, seed_db, fake_db, monkeypatch
+):
+    captured = {}
+    monkeypatch.setattr(
+        pdf_module,
+        "crear_pdf_auditoria",
+        lambda **kwargs: captured.update(kwargs) or b"%PDF-1.4",
+    )
+    # Only a same-date tie exists: there is no previous evaluation.
+    fake_db.tables["evaluations"].append(
+        {
+            "id": "ev-tie",
+            "owner_id": "user-a",
+            "fecha": "2026-05-01",
+            "general_pct": 70.0,
+            "evaluaciones_pa": {},
+            "evaluaciones_po": {},
+        }
+    )
+    assert api_client.get("/api/pdf/ev-own").status_code == 200
+    assert captured["trend"] is None
+
+    # A current evaluation without a date cannot select a previous one.
+    fake_db.tables["evaluations"].append(
+        {
+            "id": "ev-nodate",
+            "owner_id": "user-a",
+            "fecha": "",
+            "general_pct": 50.0,
+            "evaluaciones_pa": {},
+            "evaluaciones_po": {},
+        }
+    )
+    captured.clear()
+    assert api_client.get("/api/pdf/ev-nodate").status_code == 200
+    assert captured["trend"] is None
 
 
 def test_excel_export_adds_maturity_iso_and_plan_columns(api_client, seed_db, fake_db):

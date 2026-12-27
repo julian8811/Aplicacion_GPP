@@ -131,15 +131,15 @@ export function ProcessesPage() {
   )
 
   const grouped = useMemo(() => {
-    const map = new Map<string, { category: ProcessCategory; aspect: string; items: ProcessRecord[] }>()
+    const map = new Map<string, { category: ProcessCategory; aspect: string | null; items: ProcessRecord[] }>()
     for (const process of filteredProcesses) {
-      const key = `${process.category}::${process.aspect}`
+      const key = `${process.category}::${process.aspect ?? ''}`
       if (!map.has(key)) map.set(key, { category: process.category, aspect: process.aspect, items: [] })
       map.get(key)!.items.push(process)
     }
-    const indexOf = (category: ProcessCategory, aspect: string) => {
+    const indexOf = (category: ProcessCategory, aspect: string | null) => {
       const list = category === 'PA' ? paAspects : poAspects
-      const index = list.indexOf(aspect)
+      const index = list.indexOf(aspect ?? '')
       return index === -1 ? 999 : index
     }
     return Array.from(map.values())
@@ -155,7 +155,7 @@ export function ProcessesPage() {
         (a, b) =>
           (a.category === b.category ? 0 : a.category === 'PA' ? -1 : 1) ||
           indexOf(a.category, a.aspect) - indexOf(b.category, b.aspect) ||
-          a.aspect.localeCompare(b.aspect)
+          (a.aspect || '').localeCompare(b.aspect || '')
       )
   }, [filteredProcesses, paAspects, poAspects])
 
@@ -302,7 +302,7 @@ export function ProcessesPage() {
       ) : (
         <div className="space-y-7">
           {grouped.map((group) => (
-            <section key={`${group.category}::${group.aspect}`} className="space-y-3">
+            <section key={`${group.category}::${group.aspect ?? ''}`} className="space-y-3">
               <div className="flex flex-wrap items-center gap-2">
                 <span
                   className={cn(
@@ -315,7 +315,7 @@ export function ProcessesPage() {
                   {group.category}
                 </span>
                 <h2 className="min-w-0 break-words text-lg font-semibold tracking-tight text-foreground">
-                  {group.aspect}
+                  {group.aspect || 'Sin aspecto'}
                 </h2>
                 <span className="text-sm text-muted-foreground">
                   ({group.items.length})
@@ -332,7 +332,7 @@ export function ProcessesPage() {
                             {process.name}
                           </h3>
                           <p className="mt-1 text-xs text-muted-foreground">
-                            {process.aspect}
+                            {process.aspect || 'Sin aspecto'}
                           </p>
                         </div>
                         <span

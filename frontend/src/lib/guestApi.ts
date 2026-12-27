@@ -118,11 +118,6 @@ function normalizeProgress(value: unknown): number {
   return Math.max(0, Math.min(100, Math.round(numeric)))
 }
 
-function normalizeCriticality(value: unknown): GuestProcess['criticality'] {
-  const normalized = String(value || 'media').toLowerCase()
-  return normalized === 'alta' || normalized === 'baja' ? normalized : 'media'
-}
-
 function nextDueForFrequency(currentIso: string, frequency: GuestSchedule['frequency']): string {
   const date = new Date(currentIso)
   const base = Number.isNaN(date.getTime()) ? new Date() : date
@@ -332,11 +327,24 @@ export async function guestAdapter(config: InternalAxiosRequestConfig): Promise<
       }
       if (method === 'post') {
         const name = String(body.name || '').trim()
-        if (!name) return fail(config, 400, 'El nombre del proceso es obligatorio')
-        const category = body.category === 'PA' || body.category === 'PO' ? body.category : null
-        if (!category) return fail(config, 400, 'La categoría debe ser PA o PO')
-        const aspect = String(body.aspect || '').trim()
-        if (!aspect) return fail(config, 400, 'El aspecto es obligatorio')
+        if (!name) return fail(config, 422, 'El nombre del proceso es obligatorio')
+        let category: 'PA' | 'PO' = 'PA'
+        if (body.category !== undefined && body.category !== null) {
+          if (body.category !== 'PA' && body.category !== 'PO') {
+            return fail(config, 422, 'La categoría debe ser PA o PO')
+          }
+          category = body.category
+        }
+        let criticality: GuestProcess['criticality'] = 'media'
+        if (body.criticality !== undefined && body.criticality !== null) {
+          if (body.criticality !== 'alta' && body.criticality !== 'media' && body.criticality !== 'baja') {
+            return fail(config, 422, 'La criticidad debe ser alta, media o baja')
+          }
+          criticality = body.criticality
+        }
+        const rawAspect = body.aspect
+        const aspect =
+          typeof rawAspect === 'string' && rawAspect.trim() ? rawAspect.trim() : null
         const nowIso = new Date().toISOString()
         const process: GuestProcess = {
           id: guestId('process'),
@@ -349,7 +357,7 @@ export async function guestAdapter(config: InternalAxiosRequestConfig): Promise<
           inputs: body.inputs ?? null,
           outputs: body.outputs ?? null,
           interactions: body.interactions ?? null,
-          criticality: normalizeCriticality(body.criticality),
+          criticality,
           created_at: nowIso,
           updated_at: nowIso,
         }
@@ -369,20 +377,21 @@ export async function guestAdapter(config: InternalAxiosRequestConfig): Promise<
       }
       if (method === 'put' || method === 'patch') {
         if (Object.prototype.hasOwnProperty.call(body, 'name')) {
-          const name = String(body.name ?? '').trim()
-          if (!name) return fail(config, 400, 'El nombre del proceso es obligatorio')
+          if (body.name === null) return fail(config, 422, 'El nombre del proceso es obligatorio')
+          const name = String(body.name).trim()
+          if (!name) return fail(config, 422, 'El nombre del proceso es obligatorio')
           current.name = name
         }
         if (Object.prototype.hasOwnProperty.call(body, 'category')) {
           if (body.category !== 'PA' && body.category !== 'PO') {
-            return fail(config, 400, 'La categoría debe ser PA o PO')
+            return fail(config, 422, 'La categoría debe ser PA o PO')
           }
           current.category = body.category
         }
         if (Object.prototype.hasOwnProperty.call(body, 'aspect')) {
-          const aspect = String(body.aspect ?? '').trim()
-          if (!aspect) return fail(config, 400, 'El aspecto es obligatorio')
-          current.aspect = aspect
+          const rawAspect = body.aspect
+          current.aspect =
+            typeof rawAspect === 'string' && rawAspect.trim() ? rawAspect.trim() : null
         }
         const nullableKeys: Array<'description' | 'responsible' | 'inputs' | 'outputs' | 'interactions'> = [
           'description',
@@ -397,7 +406,10 @@ export async function guestAdapter(config: InternalAxiosRequestConfig): Promise<
           }
         }
         if (Object.prototype.hasOwnProperty.call(body, 'criticality')) {
-          current.criticality = normalizeCriticality(body.criticality)
+          if (body.criticality !== 'alta' && body.criticality !== 'media' && body.criticality !== 'baja') {
+            return fail(config, 422, 'La criticidad debe ser alta, media o baja')
+          }
+          current.criticality = body.criticality
         }
         current.updated_at = new Date().toISOString()
         return ok(config, clone(current))

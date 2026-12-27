@@ -147,16 +147,18 @@ def _find_previous_evaluation(supabase, user_id, current):
 
     current_id = current.get("id")
     current_fecha = current.get("fecha") or ""
+    if not current_fecha:
+        # Without a current date we cannot establish which evaluation is older.
+        return None
     candidates = []
     for row in response.data or []:
         if row.get("id") == current_id:
             continue
         row_fecha = row.get("fecha") or ""
-        if current_fecha:
-            if not row_fecha:
-                continue
-            if str(row_fecha) > str(current_fecha):
-                continue
+        # Only strictly older evaluations count as previous; same-date ties and
+        # later evaluations are excluded.
+        if not row_fecha or str(row_fecha) >= str(current_fecha):
+            continue
         candidates.append(row)
     return candidates[0] if candidates else None
 

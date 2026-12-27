@@ -246,14 +246,14 @@ export function HistoryPage() {
 
       {/* Filters Card */}
       <Card>
-        <CardContent className="pt-6">
+        <CardContent>
           <div className="space-y-4">
             {/* Search Row */}
             <div className="flex items-center gap-4 flex-wrap">
               <div className="relative flex-1 min-w-[200px]">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                 <Input
-                  placeholder="Buscar por establecimiento o fecha..."
+                  placeholder="Buscar por establecimiento"
                   value={searchQuery}
                   onChange={(e) => {
                     setSearchQuery(e.target.value)
@@ -328,7 +328,8 @@ export function HistoryPage() {
             </div>
           ) : paginatedEvaluations && paginatedEvaluations.length > 0 ? (
             <div className="overflow-x-auto">
-              <table className="w-full">
+              <p className="px-4 pt-4 text-xs text-muted-foreground md:hidden">Desliza horizontalmente para ver todas las columnas.</p>
+              <table className="w-full min-w-[760px]">
                 <thead>
                   <tr className="border-b bg-secondary/50">
                     <th className="text-left p-4 font-semibold text-foreground">Fecha</th>

@@ -9,14 +9,14 @@ export function AuthStatus() {
   if (isGuest) {
     return (
       <div className="flex items-center gap-2">
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-colmayor-yellow-200 bg-colmayor-yellow-50 px-2.5 py-1 text-xs font-semibold text-colmayor-yellow-800">
+        <span className="hidden items-center gap-1.5 rounded-full border border-colmayor-yellow-200 bg-colmayor-yellow-50 px-2.5 py-1 text-xs font-semibold text-colmayor-yellow-800 sm:inline-flex">
           <User className="h-3.5 w-3.5" aria-hidden="true" />
           <span>Modo invitado</span>
         </span>
         <Link
           to="/login"
           onClick={() => useAuthStore.getState().reset()}
-          className="inline-flex h-9 items-center rounded-full border border-border bg-white px-3 text-xs font-semibold text-colmayor-navy transition-colors hover:border-colmayor-teal-300 hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-colmayor-teal focus-visible:ring-offset-2 focus-visible:ring-offset-white"
+          className="inline-flex h-10 items-center whitespace-nowrap rounded-full border border-border bg-white px-3.5 text-xs font-semibold text-colmayor-navy transition-colors hover:border-colmayor-teal-300 hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-colmayor-teal focus-visible:ring-offset-2 focus-visible:ring-offset-white"
         >
           Iniciar sesión
         </Link>

@@ -106,12 +106,13 @@ export function TemplatesPage() {
 
       {/* Filter */}
       <Card>
-        <CardContent className="p-4">
-          <div className="flex items-center gap-2">
-            <Filter className="w-4 h-4 text-muted-foreground" />
-            <span className="text-sm text-muted-foreground mr-2">Filtrar:</span>
+        <CardContent>
+          <div className="flex flex-wrap items-center gap-2">
+            <Filter className="h-4 w-4 text-muted-foreground" />
+            <span className="mr-1 whitespace-nowrap text-sm text-muted-foreground">Filtrar:</span>
             <Button 
               size="sm" 
+              className="whitespace-nowrap"
               variant={filter === 'all' ? 'default' : 'outline'}
               onClick={() => setFilter('all')}
             >
@@ -119,6 +120,7 @@ export function TemplatesPage() {
             </Button>
             <Button 
               size="sm" 
+              className="whitespace-nowrap"
               variant={filter === 'mine' ? 'default' : 'outline'}
               onClick={() => setFilter('mine')}
             >
@@ -126,6 +128,7 @@ export function TemplatesPage() {
             </Button>
             <Button 
               size="sm" 
+              className="whitespace-nowrap"
               variant={filter === 'public' ? 'default' : 'outline'}
               onClick={() => setFilter('public')}
             >

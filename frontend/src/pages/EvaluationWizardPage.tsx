@@ -359,10 +359,10 @@ export function EvaluationWizardPage() {
     <div className="space-y-6">
       {/* Progress Indicator */}
       <Card>
-        <CardContent className="p-6">
-          <div className="flex items-center justify-between mb-4">
+        <CardContent>
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-lg font-semibold">Progreso de Evaluación</h2>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
               {lastSaved && (
                 <Badge variant="success">
                   Último guardado: {formatTime(lastSaved)}
@@ -377,11 +377,11 @@ export function EvaluationWizardPage() {
             </div>
           </div>
 
-          <div className="flex items-center justify-between">
+          <div className="flex items-start justify-between gap-2 sm:items-center">
             {availableSteps.map((step, index) => {
               const status = getStepStatus(index)
               return (
-                <div key={step.id} className="flex items-center">
+                <div key={step.id} className="flex min-w-0 flex-1 flex-col items-center text-center sm:flex-none sm:flex-row sm:text-left">
                   <div className="flex flex-col items-center">
                     <div
                       className={cn(
@@ -400,7 +400,7 @@ export function EvaluationWizardPage() {
                       )}
                     </div>
                     <span className={cn(
-                      "text-xs mt-2 font-medium",
+                      "mt-2 max-w-[110px] text-center text-xs font-medium leading-tight sm:max-w-none",
                       status === 'current' ? "text-foreground" : "text-muted-foreground"
                     )}>
                       {step.label}
@@ -408,7 +408,7 @@ export function EvaluationWizardPage() {
                   </div>
                   {index < availableSteps.length - 1 && (
                     <div className={cn(
-                      "w-20 h-1 mx-2 rounded",
+                      "mx-2 hidden h-1 w-16 rounded sm:block lg:w-20",
                       status === 'completed' ? "bg-colmayor-teal" : "bg-colmayor-navy-100"
                     )} />
                   )}

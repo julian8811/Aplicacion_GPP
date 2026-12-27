@@ -26,7 +26,7 @@ export function TemplateCard({ template, onUse, onEdit, onDelete, showOwner = fa
 
   return (
     <Card className="hover:shadow-md transition-shadow">
-      <CardContent className="p-4">
+      <CardContent>
         <div className="flex flex-col h-full">
           <div className="flex-1">
             <div className="flex items-start justify-between mb-2">
@@ -44,8 +44,8 @@ export function TemplateCard({ template, onUse, onEdit, onDelete, showOwner = fa
             
             <div className="flex items-center gap-4 text-xs text-muted-foreground">
               <span>{formatDate(template.created_at)}</span>
-              {showOwner && template.created_by && (
-                <span>Creador: {template.created_by.slice(0, 8)}...</span>
+              {showOwner && (
+                <span>{template.is_public ? 'Plantilla pública' : 'Plantilla privada'}</span>
               )}
             </div>
           </div>

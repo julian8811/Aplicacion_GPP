@@ -148,9 +148,9 @@ function ScheduleCard({
   return (
     <Card className={!schedule.active ? 'opacity-60' : ''}>
       <CardContent className="pt-6">
-        <div className="flex items-start justify-between gap-4">
-          <div className="flex-1">
-            <div className="flex items-center gap-2 mb-2">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0 flex-1">
+            <div className="mb-2 flex flex-wrap items-center gap-2">
               <h3 className="font-semibold text-foreground">{schedule.name}</h3>
               <Badge variant={schedule.active ? 'default' : 'secondary'}>
                 {schedule.active ? 'Activo' : 'Inactivo'}
@@ -174,7 +174,7 @@ function ScheduleCard({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1 self-end sm:self-auto">
             <Switch
               checked={schedule.active}
               onCheckedChange={onToggleActive}
@@ -271,7 +271,7 @@ export function SchedulesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-foreground">Programación de Evaluaciones</h1>
           <p className="text-muted-foreground">

@@ -432,7 +432,7 @@ export function ActionPlanPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-foreground">Plan de Acción</h1>
           <p className="text-muted-foreground">
@@ -451,10 +451,11 @@ export function ActionPlanPage() {
       {evaluationId && <NewActionPlanForm evaluationId={evaluationId} onSuccess={() => {}} />}
       
       {/* Sort controls */}
-      <div className="flex items-center gap-4">
-        <span className="text-sm font-medium text-muted-foreground">Ordenar por:</span>
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="whitespace-nowrap text-sm font-medium text-muted-foreground">Ordenar por:</span>
         <Button 
           size="sm" 
+          className="whitespace-nowrap"
           variant={sortKey === 'status' ? 'default' : 'outline'}
           onClick={() => handleSort('status')}
         >
@@ -462,6 +463,7 @@ export function ActionPlanPage() {
         </Button>
         <Button 
           size="sm" 
+          className="whitespace-nowrap"
           variant={sortKey === 'due_date' ? 'default' : 'outline'}
           onClick={() => handleSort('due_date')}
         >
@@ -488,16 +490,19 @@ export function ActionPlanPage() {
         </Card>
       ) : (
         <Card>
-          <div className="overflow-x-auto">
-            <table className="w-full">
+          <p className="px-2 pb-2 text-xs text-muted-foreground md:hidden">
+            Desliza horizontalmente para ver todas las columnas.
+          </p>
+          <div className="table-scroll-container -mx-2 px-2 sm:mx-0 sm:px-0">
+            <table className="w-full min-w-[820px]">
               <thead>
                 <tr className="border-b bg-secondary/50">
-                  <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Elemento</th>
-                  <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Acción</th>
-                  <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Responsable</th>
-                  <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Fecha Límite</th>
-                  <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Estado</th>
-                  <th className="text-right py-3 px-4 text-sm font-medium text-muted-foreground">Acciones</th>
+                  <th className="whitespace-nowrap py-3 px-4 text-left text-sm font-medium text-muted-foreground">Elemento</th>
+                  <th className="whitespace-nowrap py-3 px-4 text-left text-sm font-medium text-muted-foreground">Acción</th>
+                  <th className="whitespace-nowrap py-3 px-4 text-left text-sm font-medium text-muted-foreground">Responsable</th>
+                  <th className="whitespace-nowrap py-3 px-4 text-left text-sm font-medium text-muted-foreground">Fecha Límite</th>
+                  <th className="whitespace-nowrap py-3 px-4 text-left text-sm font-medium text-muted-foreground">Estado</th>
+                  <th className="whitespace-nowrap py-3 px-4 text-right text-sm font-medium text-muted-foreground">Acciones</th>
                 </tr>
               </thead>
               <tbody>
@@ -559,7 +564,7 @@ export function ActionPlanPage() {
       {sortedPlans.length > 0 && (
         <Card>
           <CardContent className="py-4">
-            <div className="flex gap-6 text-sm">
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
               <span className="text-muted-foreground">
                 Total: <span className="font-medium text-foreground">{sortedPlans.length}</span> acciones
               </span>

@@ -95,10 +95,10 @@ function AspectBarChart({
         <BarChart
           data={data}
           layout="vertical"
-          margin={{ top: 5, right: 30, left: 100, bottom: 5 }}
+          margin={{ top: 5, right: 24, left: 132, bottom: 5 }}
         >
           <XAxis type="number" domain={[0, 100]} tickFormatter={(v) => `${v}%`} />
-          <YAxis type="category" dataKey="aspect" width={90} tick={{ fontSize: 13 }} />
+          <YAxis type="category" dataKey="aspect" width={124} tick={{ fontSize: 13 }} />
           <Tooltip formatter={(value: number) => [`${value.toFixed(0)}%`, 'Porcentaje']} />
           <Bar dataKey="percentage" radius={[0, 4, 4, 0]}>
             {data.map((_, index) => (
@@ -373,14 +373,31 @@ export function ResultsPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-foreground">Resultados</h1>
           <p className="text-muted-foreground">
             Evaluación del {formatDate(evaluation.fecha)}
           </p>
+          <div className="mt-2">
+            <Badge
+              variant={
+                resultsData.priority === 'PA'
+                  ? 'default'
+                  : resultsData.priority === 'PO'
+                  ? 'warning'
+                  : 'success'
+              }
+            >
+              {resultsData.priority === 'PA'
+                ? 'Prioridad: Gestión (PA)'
+                : resultsData.priority === 'PO'
+                ? 'Prioridad: Operaciones (PO)'
+                : 'Prioridad: Balanceado'}
+            </Badge>
+          </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button
             variant="outline"
             onClick={() => handleDownloadPDF(evaluation.id)}
@@ -413,24 +430,22 @@ export function ResultsPage() {
         </div>
       </div>
 
-      {/* Health Index Gauge */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Indice de Salud</CardTitle>
-        </CardHeader>
-        <CardContent className="flex justify-center py-8">
-          <HealthGauge percentage={resultsData.general_pct} />
-        </CardContent>
-      </Card>
-
-      {/* PA and PO percentages */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
+      {/* Summary bento */}
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+        <Card className="mb-0 flex flex-col">
+          <CardHeader>
+            <CardTitle>Indice de Salud</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-1 items-center justify-center pb-2">
+            <HealthGauge percentage={resultsData.general_pct} />
+          </CardContent>
+        </Card>
+        <Card className="mb-0 flex flex-col">
+          <CardContent className="flex flex-1 flex-col justify-center py-2">
+            <div className="flex items-center justify-between gap-3">
               <div>
                 <p className="text-sm font-medium text-muted-foreground">PA (Gestion)</p>
-                <p className={cn('text-3xl font-bold', getScoreColor(resultsData.pa_pct))}>
+                <p className={cn('mt-1 text-4xl font-bold', getScoreColor(resultsData.pa_pct))}>
                   {resultsData.pa_pct.toFixed(0)}%
                 </p>
               </div>
@@ -442,14 +457,17 @@ export function ResultsPage() {
                 {resultsData.pa_pct >= 75 ? 'Bueno' : resultsData.pa_pct >= 60 ? 'Regular' : 'Necesita mejorar'}
               </Badge>
             </div>
+            <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+              Nivel de cumplimiento de los procesos administrativos.
+            </p>
           </CardContent>
         </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
+        <Card className="mb-0 flex flex-col">
+          <CardContent className="flex flex-1 flex-col justify-center py-2">
+            <div className="flex items-center justify-between gap-3">
               <div>
                 <p className="text-sm font-medium text-muted-foreground">PO (Operaciones)</p>
-                <p className={cn('text-3xl font-bold', getScoreColor(resultsData.po_pct))}>
+                <p className={cn('mt-1 text-4xl font-bold', getScoreColor(resultsData.po_pct))}>
                   {resultsData.po_pct.toFixed(0)}%
                 </p>
               </div>
@@ -461,37 +479,44 @@ export function ResultsPage() {
                 {resultsData.po_pct >= 75 ? 'Bueno' : resultsData.po_pct >= 60 ? 'Regular' : 'Necesita mejorar'}
               </Badge>
             </div>
+            <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+              Nivel de cumplimiento de los procesos operativos.
+            </p>
           </CardContent>
         </Card>
       </div>
 
-      {/* PA Bar Chart */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Desglose PA - Gestion</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <AspectBarChart
-            data={paAspects}
-            title="Porcentaje por aspecto"
-            colors={[...CHART_SERIES_PA]}
-          />
-        </CardContent>
-      </Card>
-
-      {/* PO Bar Chart */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Desglose PO - Operaciones</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <AspectBarChart
-            data={poAspects}
-            title="Porcentaje por aspecto"
-            colors={[...CHART_SERIES_PO]}
-          />
-        </CardContent>
-      </Card>
+      {/* PA and PO bar charts */}
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+        <Card className="mb-0">
+          <CardHeader>
+            <CardTitle>Desglose PA - Gestion</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="overflow-hidden">
+              <AspectBarChart
+                data={paAspects}
+                title="Porcentaje por aspecto"
+                colors={[...CHART_SERIES_PA]}
+              />
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="mb-0">
+          <CardHeader>
+            <CardTitle>Desglose PO - Operaciones</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="overflow-hidden">
+              <AspectBarChart
+                data={poAspects}
+                title="Porcentaje por aspecto"
+                colors={[...CHART_SERIES_PO]}
+              />
+            </div>
+          </CardContent>
+        </Card>
+      </div>
 
       {/* Detail Table */}
       {resultsData.questions.length > 0 && (
@@ -502,29 +527,6 @@ export function ResultsPage() {
         </Card>
       )}
 
-      {/* Priority indicator */}
-      <Card>
-        <CardContent className="pt-6">
-          <div className="flex items-center gap-3">
-            <p className="text-sm font-medium text-muted-foreground">Prioridad:</p>
-            <Badge
-              variant={
-                resultsData.priority === 'PA'
-                  ? 'default'
-                  : resultsData.priority === 'PO'
-                  ? 'warning'
-                  : 'success'
-              }
-            >
-              {resultsData.priority === 'PA'
-                ? 'Enfocarse en Gestion (PA)'
-                : resultsData.priority === 'PO'
-                ? 'Enfocarse en Operaciones (PO)'
-                : 'Balanceado'}
-            </Badge>
-          </div>
-        </CardContent>
-      </Card>
     </div>
   )
 }

@@ -177,11 +177,12 @@ export function SettingsPage() {
   }
 
   return (
-    <div className="space-y-6 max-w-3xl">
-      <h1 className="text-2xl font-bold text-foreground">Configuración</h1>
+    <div className="max-w-5xl space-y-7">
+      <h1 className="text-2xl font-bold text-foreground md:text-[30px]">Configuración</h1>
 
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-5 lg:items-stretch">
       {/* Section: Email Notifications */}
-      <Card>
+      <Card className="mb-0 lg:col-span-3">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Bell className="h-5 w-5" />
@@ -193,7 +194,7 @@ export function SettingsPage() {
         </CardHeader>
         <CardContent className="space-y-4">
           {/* Action plan reminders */}
-          <div className="flex items-center justify-between py-3 border-b">
+          <div className="flex items-center justify-between gap-4 py-3 border-b">
             <div className="space-y-0.5">
               <div className="font-medium">Recordatorios de planes de acción</div>
               <div className="text-sm text-muted-foreground">
@@ -255,7 +256,7 @@ export function SettingsPage() {
       </Card>
 
       {/* Section: Connected Accounts */}
-      <Card>
+      <Card className="mb-0 lg:col-span-2">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Shield className="h-5 w-5" />
@@ -264,7 +265,7 @@ export function SettingsPage() {
           <CardDescription>Gestiona tus cuentas vinculadas</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex items-center justify-between p-4 border rounded-lg">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 bg-white rounded-lg flex items-center justify-center border">
                 <svg className="w-6 h-6" viewBox="0 0 24 24">
@@ -303,9 +304,10 @@ export function SettingsPage() {
           </p>
         </CardContent>
       </Card>
+      </div>
 
       {/* Section: Branding */}
-      <Card>
+      <Card className="mb-0">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Palette className="h-5 w-5" />

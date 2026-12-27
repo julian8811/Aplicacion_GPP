@@ -31,7 +31,7 @@ export function BottomNav({ overdueCount = 0 }: BottomNavProps) {
       aria-label="Navegación inferior"
       className="safe-area-inset-bottom fixed bottom-0 left-0 right-0 z-50 border-t border-border bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/90"
     >
-      <div className="flex h-16 items-center justify-around">
+      <div className="flex h-[72px] items-center justify-around">
         {navItems.map((item) => {
           const isActive = isRouteActive(item.to)
           const showBadge = item.to === '/action-plans' && overdueCount > 0
@@ -54,17 +54,17 @@ export function BottomNav({ overdueCount = 0 }: BottomNavProps) {
               )}
               <span
                 className={cn(
-                  'flex h-8 w-10 items-center justify-center rounded-full transition-colors',
+                  'flex h-9 w-11 items-center justify-center rounded-full transition-colors',
                   isActive && 'bg-colmayor-teal-50 text-colmayor-teal-700'
                 )}
               >
-                <item.icon size={20} aria-hidden="true" />
+                <item.icon size={22} aria-hidden="true" />
               </span>
-              <span className={cn('text-[11px] leading-none', isActive ? 'font-semibold' : 'font-medium')}>
+              <span className={cn('text-xs leading-none', isActive ? 'font-semibold' : 'font-medium')}>
                 {item.label}
               </span>
               {showBadge && (
-                <span className="absolute right-1/2 top-1.5 flex h-4 min-w-4 translate-x-4 items-center justify-center rounded-full bg-error px-0.5 text-[10px] font-bold text-white ring-2 ring-white">
+                <span className="absolute right-1/2 top-1.5 flex h-4 min-w-4 translate-x-4 items-center justify-center rounded-full bg-error px-0.5 text-xs font-bold text-white ring-2 ring-white">
                   {overdueCount > 9 ? '9+' : overdueCount}
                 </span>
               )}

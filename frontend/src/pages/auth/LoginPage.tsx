@@ -35,19 +35,19 @@ export function LoginPage() {
   return (
     <AuthLayout>
       <div>
-        <span className="inline-flex items-center gap-2 rounded-full border border-colmayor-teal-100 bg-colmayor-teal-50 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-colmayor-teal-700">
+        <span className="inline-flex items-center gap-2 rounded-full border border-colmayor-teal-100 bg-colmayor-teal-50 px-3.5 py-2 text-xs font-bold uppercase tracking-[0.14em] text-colmayor-teal-700">
           <span className="h-1.5 w-1.5 rounded-full bg-colmayor-lime" aria-hidden="true" />
           Acceso institucional
         </span>
-        <h1 className="mt-5 text-3xl font-bold tracking-[-0.03em] text-foreground">Iniciar sesión</h1>
-        <p className="mt-2 text-sm leading-7 text-muted-foreground">
+        <h1 className="mt-6 text-[32px] font-bold leading-tight tracking-[-0.03em] text-foreground">Iniciar sesión</h1>
+        <p className="mt-3 text-base leading-7 text-muted-foreground">
           Ingresa con tu cuenta para continuar en el panel de gestión.
         </p>
 
-        <form className="mt-7" onSubmit={handleSubmit}>
-          <div className="space-y-5">
+        <form className="mt-8" onSubmit={handleSubmit}>
+          <div className="space-y-6">
             <div className="space-y-2">
-              <label htmlFor="email" className="block text-xs font-semibold text-foreground">
+              <label htmlFor="email" className="block text-sm font-semibold text-foreground">
                 Correo electrónico
               </label>
               <Input
@@ -62,7 +62,7 @@ export function LoginPage() {
             </div>
 
             <div className="space-y-2">
-              <label htmlFor="password" className="block text-xs font-semibold text-foreground">
+              <label htmlFor="password" className="block text-sm font-semibold text-foreground">
                 Contraseña
               </label>
               <Input
@@ -77,7 +77,7 @@ export function LoginPage() {
             </div>
           </div>
 
-          <div className="mt-7 space-y-0">
+          <div className="mt-8 space-y-0">
             <Button
               type="submit"
               variant="brand"
@@ -88,25 +88,25 @@ export function LoginPage() {
               {isLoading ? 'Iniciando sesión...' : 'Iniciar sesión'}
             </Button>
 
-            <div className="relative mt-5 py-1 text-center">
+            <div className="relative mt-6 py-1 text-center">
               <span className="absolute inset-0 flex items-center" aria-hidden="true">
                 <span className="w-full border-t border-border" />
               </span>
-              <span className="relative bg-white px-3 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+              <span className="relative bg-white px-4 text-xs font-medium uppercase tracking-wider text-muted-foreground">
                 o
               </span>
             </div>
 
             <Link
               to="/dashboard?mode=guest"
-              className="mt-3 flex h-12 w-full items-center justify-center rounded-md border border-border bg-white px-4 text-sm font-semibold text-foreground transition-colors hover:border-colmayor-teal-300 hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-colmayor-teal focus-visible:ring-offset-2 focus-visible:ring-offset-white active:translate-y-px"
+              className="mt-4 flex h-12 w-full items-center justify-center rounded-md border border-border bg-white px-4 text-[15px] font-semibold text-foreground transition-colors hover:border-colmayor-teal-300 hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-colmayor-teal focus-visible:ring-offset-2 focus-visible:ring-offset-white active:translate-y-px"
             >
               Continuar como invitado
             </Link>
           </div>
         </form>
 
-        <p className="mt-6 border-t border-border pt-5 text-center text-sm text-muted-foreground">
+        <p className="mt-8 border-t border-border pt-6 text-center text-[15px] text-muted-foreground">
           ¿No tienes cuenta?{' '}
           <Link
             to="/signup"

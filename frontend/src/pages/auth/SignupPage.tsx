@@ -48,7 +48,7 @@ export function SignupPage() {
             </svg>
           </div>
           <h1 className="text-3xl font-bold tracking-[-0.03em] text-foreground">¡Registro exitoso!</h1>
-          <p className="mt-3 text-sm leading-7 text-muted-foreground">
+          <p className="mt-3 text-base leading-7 text-muted-foreground">
             Te hemos enviado un correo de confirmación. Revisa tu bandeja de entrada y confirma tu cuenta para continuar.
           </p>
           <p className="mt-5 text-xs font-medium uppercase tracking-wider text-muted-foreground">
@@ -62,19 +62,19 @@ export function SignupPage() {
   return (
     <AuthLayout>
       <div>
-        <span className="inline-flex items-center gap-2 rounded-full border border-colmayor-teal-100 bg-colmayor-teal-50 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-colmayor-teal-700">
+        <span className="inline-flex items-center gap-2 rounded-full border border-colmayor-teal-100 bg-colmayor-teal-50 px-3.5 py-2 text-xs font-bold uppercase tracking-[0.14em] text-colmayor-teal-700">
           <span className="h-1.5 w-1.5 rounded-full bg-colmayor-lime" aria-hidden="true" />
           Cuenta institucional
         </span>
-        <h1 className="mt-5 text-3xl font-bold tracking-[-0.03em] text-foreground">Crear cuenta</h1>
-        <p className="mt-2 text-sm leading-7 text-muted-foreground">
+        <h1 className="mt-6 text-[32px] font-bold leading-tight tracking-[-0.03em] text-foreground">Crear cuenta</h1>
+        <p className="mt-3 text-base leading-7 text-muted-foreground">
           Registra tu establecimiento para comenzar a evaluar tus procesos.
         </p>
 
-        <form className="mt-7" onSubmit={handleSubmit}>
-          <div className="space-y-4">
+        <form className="mt-8" onSubmit={handleSubmit}>
+          <div className="space-y-5">
             <div className="space-y-2">
-              <label htmlFor="establishmentName" className="block text-xs font-semibold text-foreground">
+              <label htmlFor="establishmentName" className="block text-sm font-semibold text-foreground">
                 Nombre del establecimiento
               </label>
               <Input
@@ -89,7 +89,7 @@ export function SignupPage() {
             </div>
 
             <div className="space-y-2">
-              <label htmlFor="email" className="block text-xs font-semibold text-foreground">
+              <label htmlFor="email" className="block text-sm font-semibold text-foreground">
                 Correo electrónico
               </label>
               <Input
@@ -104,7 +104,7 @@ export function SignupPage() {
             </div>
 
             <div className="space-y-2">
-              <label htmlFor="password" className="block text-xs font-semibold text-foreground">
+              <label htmlFor="password" className="block text-sm font-semibold text-foreground">
                 Contraseña
               </label>
               <Input
@@ -127,14 +127,14 @@ export function SignupPage() {
             type="submit"
             variant="brand"
             size="lg"
-            className="mt-7 w-full"
+            className="mt-8 w-full"
             disabled={isLoading}
           >
             {isLoading ? 'Creando cuenta...' : 'Crear cuenta'}
           </Button>
         </form>
 
-        <p className="mt-6 border-t border-border pt-5 text-center text-sm text-muted-foreground">
+        <p className="mt-8 border-t border-border pt-6 text-center text-[15px] text-muted-foreground">
           ¿Ya tienes cuenta?{' '}
           <Link
             to="/login"

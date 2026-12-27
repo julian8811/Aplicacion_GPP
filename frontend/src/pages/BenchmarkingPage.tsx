@@ -377,7 +377,7 @@ export function BenchmarkingPage() {
                   <XAxis
                     dataKey="fecha"
                     tickFormatter={(value) => formatDate(value)}
-                    tick={{ fontSize: 12 }}
+                    tick={{ fontSize: 13 }}
                     angle={-45}
                     textAnchor="end"
                     interval="preserveStartEnd"
@@ -385,7 +385,7 @@ export function BenchmarkingPage() {
                   <YAxis
                     domain={[0, 100]}
                     tickFormatter={(value) => `${value}%`}
-                    tick={{ fontSize: 12 }}
+                    tick={{ fontSize: 13 }}
                   />
                   <Tooltip content={<CustomTooltip />} />
                   <Legend
@@ -441,7 +441,7 @@ export function BenchmarkingPage() {
                         value: milestone.label,
                         position: 'top',
                         fill: BRAND.teal,
-                        fontSize: 10,
+                        fontSize: 12,
                       }}
                     />
                   ))}

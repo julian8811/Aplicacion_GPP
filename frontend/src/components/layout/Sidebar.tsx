@@ -77,7 +77,7 @@ export function Sidebar({ collapsed, overdueCount = 0, adminLinks = [] }: Sideba
 
   const linkClasses = (isActive: boolean) =>
     cn(
-      'group relative flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-colmayor-cyan focus-visible:ring-offset-2 focus-visible:ring-offset-transparent',
+      'group relative flex items-center gap-3 rounded-xl px-4 py-3.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-colmayor-cyan focus-visible:ring-offset-2 focus-visible:ring-offset-transparent',
       collapsed && 'justify-center px-0',
       isActive
         ? 'bg-white/[0.14] font-semibold text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.16)]'
@@ -88,13 +88,13 @@ export function Sidebar({ collapsed, overdueCount = 0, adminLinks = [] }: Sideba
     <aside
       className={cn(
         'side-panel fixed left-0 top-0 z-40 flex h-[100dvh] flex-col text-white transition-all duration-300',
-        collapsed ? 'w-16' : 'w-64'
+        collapsed ? 'w-[76px]' : 'w-[272px]'
       )}
     >
       <div
         className={cn(
           'flex shrink-0 border-b border-white/15',
-          collapsed ? 'flex-col items-center gap-2 px-2 py-3' : 'items-start justify-between gap-2 px-3 py-4'
+          collapsed ? 'flex-col items-center gap-2 px-2 py-4' : 'items-start justify-between gap-2 px-4 py-5'
         )}
       >
         {!collapsed ? (
@@ -107,12 +107,12 @@ export function Sidebar({ collapsed, overdueCount = 0, adminLinks = [] }: Sideba
               <img
                 src="/brand/logo-colmayor-blanco.png"
                 alt="I.U. Colegio Mayor de Antioquia"
-                className="h-7 w-auto"
+                className="h-8 w-auto"
               />
             </Link>
-            <div className="mt-2 flex items-baseline gap-1.5">
-              <span className="text-sm font-bold tracking-tight text-white">GPP</span>
-              <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-white/65">
+            <div className="mt-3 flex items-baseline gap-2">
+              <span className="text-[15px] font-bold tracking-tight text-white">GPP</span>
+              <span className="text-xs font-medium uppercase tracking-[0.14em] text-white/70">
                 Gestión Por Procesos
               </span>
             </div>
@@ -140,18 +140,18 @@ export function Sidebar({ collapsed, overdueCount = 0, adminLinks = [] }: Sideba
         </button>
       </div>
 
-      <nav className="flex-1 space-y-4 overflow-y-auto px-2 py-4" aria-label="Navegación principal">
+      <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-5" aria-label="Navegación principal">
         {navGroups.map((group, groupIdx) => (
           <div
             key={group.label}
             className={cn(collapsed && groupIdx > 0 && 'border-t border-white/15 pt-3')}
           >
             {!collapsed && (
-              <p className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-white/75">
+              <p className="mb-2 px-4 text-xs font-semibold uppercase tracking-[0.16em] text-white/75">
                 {group.label}
               </p>
             )}
-            <div className="space-y-1">
+            <div className="space-y-1.5">
               {group.items.map((item) => {
                 const isActive = isRouteActive(item.to)
                 const showBadge = item.to === '/action-plans' && overdueCount > 0
@@ -185,7 +185,7 @@ export function Sidebar({ collapsed, overdueCount = 0, adminLinks = [] }: Sideba
                     {showBadge && (
                       <span
                         className={cn(
-                          'absolute flex items-center justify-center rounded-full bg-colmayor-lime text-[10px] font-bold text-colmayor-navy ring-2 ring-white/20',
+                          'absolute flex items-center justify-center rounded-full bg-colmayor-lime text-xs font-bold text-colmayor-navy ring-2 ring-white/20',
                           collapsed ? '-right-1 -top-1 h-4 min-w-4 px-0.5' : '-top-1 right-1 h-5 min-w-5 px-1'
                         )}
                       >
@@ -202,11 +202,11 @@ export function Sidebar({ collapsed, overdueCount = 0, adminLinks = [] }: Sideba
         {adminLinks.length > 0 && (
           <div className={cn(collapsed && 'border-t border-white/15 pt-3')}>
             {!collapsed && (
-              <p className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-white/75">
+              <p className="mb-2 px-4 text-xs font-semibold uppercase tracking-[0.16em] text-white/75">
                 Administración
               </p>
             )}
-            <div className="space-y-1">
+            <div className="space-y-1.5">
               {adminLinks.map((item) => {
                 const IconComponent = iconMap[item.icon] || FileDown
                 const isActive = isRouteActive(item.to)
@@ -245,7 +245,7 @@ export function Sidebar({ collapsed, overdueCount = 0, adminLinks = [] }: Sideba
       </nav>
 
       {!collapsed && (
-        <div className="shrink-0 border-t border-white/15 px-4 py-3 text-[10px] leading-relaxed text-white/65">
+        <div className="shrink-0 border-t border-white/15 px-5 py-4 text-xs leading-relaxed text-white/70">
           <p>Vigilada por el Ministerio de Educación Nacional</p>
           <p className="mt-0.5 font-semibold text-white/85">I.U. Colegio Mayor de Antioquia</p>
         </div>

@@ -54,8 +54,8 @@ export function AppShell() {
       {/* Top bar */}
       <header
         className={cn(
-          'fixed right-0 top-0 z-30 flex h-[70px] items-center justify-between gap-3 border-b border-colmayor-navy/[0.07] bg-white/86 px-4 backdrop-blur transition-all duration-300 supports-[backdrop-filter]:bg-white/86 lg:px-[34px]',
-          isMobile ? 'left-0' : sidebarCollapsed ? 'left-16' : 'left-64'
+          'fixed right-0 top-0 z-30 flex h-[76px] items-center justify-between gap-3 border-b border-colmayor-navy/[0.07] bg-white/86 px-4 backdrop-blur transition-all duration-300 supports-[backdrop-filter]:bg-white/86 lg:px-[44px]',
+          isMobile ? 'left-0' : sidebarCollapsed ? 'left-[76px]' : 'left-[272px]'
         )}
       >
         <div className="flex min-w-0 items-center gap-3">
@@ -68,24 +68,24 @@ export function AppShell() {
               <img
                 src="/brand/logo-colmayor-horizontal.png"
                 alt="I.U. Colegio Mayor de Antioquia"
-                className="h-8 w-auto"
+                className="h-9 w-auto"
               />
               <span className="hidden h-5 w-px bg-border sm:block" aria-hidden="true" />
-              <span className="hidden text-sm font-bold tracking-tight text-colmayor-navy sm:block">GPP</span>
+              <span className="hidden text-[15px] font-bold tracking-tight text-colmayor-navy sm:block">GPP</span>
             </Link>
           ) : sidebarCollapsed ? (
             <div className="flex items-center gap-2">
               <img
                 src="/brand/escudo-colmayor.png"
                 alt="I.U. Colegio Mayor de Antioquia"
-                className="h-8 w-auto"
+                className="h-9 w-auto"
               />
               <span className="text-sm font-bold tracking-tight text-colmayor-navy">GPP</span>
             </div>
           ) : (
             <div className="flex min-w-0 items-center gap-2.5">
               <span className="h-1.5 w-1.5 rounded-full bg-colmayor-lime" aria-hidden="true" />
-              <span className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+              <span className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
                 Panel de gestión
               </span>
             </div>
@@ -105,17 +105,17 @@ export function AppShell() {
       <main
         id="main-content"
         className={cn(
-          'flex min-h-[100dvh] flex-col pt-[70px] transition-all duration-300',
-          isMobile ? 'ml-0 pb-20' : sidebarCollapsed ? 'ml-16' : 'ml-64'
+          'flex min-h-[100dvh] flex-col pt-[76px] transition-all duration-300',
+          isMobile ? 'ml-0 pb-24' : sidebarCollapsed ? 'ml-[76px]' : 'ml-[272px]'
         )}
       >
-        <div className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6 lg:px-[34px] lg:py-[30px]">
+        <div className="mx-auto w-full max-w-[1440px] flex-1 p-5 sm:p-7 lg:px-[44px] lg:py-[38px]">
           <Suspense fallback={<PageLoader />}>
             <Outlet />
           </Suspense>
         </div>
 
-        <footer className="border-t border-border/70 px-4 py-4 text-center text-[11px] leading-relaxed text-muted-foreground sm:px-6 lg:px-8">
+        <footer className="border-t border-border/70 px-4 py-4 text-center text-xs leading-relaxed text-muted-foreground sm:px-6 lg:px-8">
           <p>
             Vigilada por el Ministerio de Educación Nacional
             <span className="mx-1.5 text-border" aria-hidden="true">

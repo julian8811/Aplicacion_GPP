@@ -98,7 +98,7 @@ function AspectBarChart({
           margin={{ top: 5, right: 30, left: 100, bottom: 5 }}
         >
           <XAxis type="number" domain={[0, 100]} tickFormatter={(v) => `${v}%`} />
-          <YAxis type="category" dataKey="aspect" width={90} tick={{ fontSize: 12 }} />
+          <YAxis type="category" dataKey="aspect" width={90} tick={{ fontSize: 13 }} />
           <Tooltip formatter={(value: number) => [`${value.toFixed(0)}%`, 'Porcentaje']} />
           <Bar dataKey="percentage" radius={[0, 4, 4, 0]}>
             {data.map((_, index) => (
@@ -108,7 +108,7 @@ function AspectBarChart({
               dataKey="percentage"
               position="right"
               formatter={(v: number) => `${v.toFixed(0)}%`}
-              style={{ fontSize: 12, fill: BRAND.mutedText }}
+              style={{ fontSize: 13, fill: BRAND.mutedText }}
             />
           </Bar>
         </BarChart>

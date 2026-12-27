@@ -1,0 +1,26 @@
+# Version control and tooling
+.git
+.gitignore
+.DS_Store
+
+# Dependencies and build output are regenerated inside the builder stage
+node_modules
+dist
+.vite
+.cache
+.vercel
+
+# Secrets and local env files (VITE_* values come from build args)
+.env
+.env.*
+*.local
+
+# Tests and reports are not needed to produce the static bundle
+tests
+playwright-report
+test-results
+*.log
+
+# Docker metadata
+Dockerfile
+.dockerignore

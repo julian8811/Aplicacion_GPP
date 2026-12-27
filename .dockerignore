@@ -1,0 +1,41 @@
+# Version control and tooling
+.git
+.gitignore
+.atl
+*/.DS_Store
+.DS_Store
+
+# Dependencies, caches and local environments
+**/__pycache__
+**/*.py[cod]
+**/.pytest_cache
+**/.ruff_cache
+**/.mypy_cache
+**/.venv
+**/venv
+**/env
+**/node_modules
+**/dist
+**/.vite
+**/.cache
+
+# Secrets and local env files (never baked into images)
+**/.env
+**/.env.*
+
+# Frontend is built from ./frontend with its own Dockerfile and context
+frontend
+
+# Repo assets and docs not needed by the backend runtime image
+audit-ecomapeo
+docs
+openspec
+odd
+data
+public
+supabase
+backend/legacy
+*.pdf
+*.xlsm
+*.docx
+*.log

@@ -52,6 +52,14 @@ Source of truth: `/mnt/d/Colmayor/Manual de comunicaciones y mercadeo V7.pdf` (p
 - Risk lines recorded per change; independent verifier run at feature end because the feature names high-risk items (schema/migrations, security/guards, contracts).
 - Out of scope: production deploy to Vercel/Railway (needs credentials/consent), applying migrations to remote Supabase (no DB credentials in this repo), edge-function rewrite, new product features.
 
+### S7 — Selected design direction E (Teal bento)
+The user selected proposal E of `docs/design-propuestas/index.html` ("Propuesta E · Teal bento") to apply across the whole live React app:
+- Theme: content canvas `#F2F6F5`, deep teal sidebar surface (gradient `#195855 → #108181 → #172139`), white surfaces with 20px radius bento cards, lime/cyan accents, border `#DCE6E4`, Montserrat and institutional palette unchanged.
+- Auth (`AuthLayout`, `/login`, `/signup`): split teal brand panel (negative logo, "Decide con datos, mejora con proceso.", numbered features, escudo watermark, institutional footer) + white form side with teal primary button (`Button` brand variant); mobile compact teal header; existing auth behavior/fields/guest link preserved.
+- Shell/sidebar/bottom nav: teal gradient sidebar with white negative logo (escudo when collapsed), product lockup, white/14 active pill with lime left bar, light footer; top bar with "Panel de gestión" crumb; bottom nav active teal.
+- Dashboard: bento grid — teal gradient hero card with conic gauge, 2×2 KPI cards (lime/cyan tints), recent evaluations panel, action-plan list panel, aspect bars panel; real data from evaluations/action-plans/profile APIs; existing routes/behavior preserved.
+- All existing routes, hooks, API calls and Spanish UI copy remain functional; `npm run build` passes; visual check via screenshots and local app preview.
+
 ## Tasks
 
 - T1 · S1 · delegated (gentle-ai-worker A) · done — 0fac38f + 286e4ad — schema/migrations alignment, RLS, auth trigger, seed fix, profiles FK/orphan cleanup.
@@ -59,6 +67,7 @@ Source of truth: `/mnt/d/Colmayor/Manual de comunicaciones y mercadeo V7.pdf` (p
 - T3 · S3 · delegated (gentle-ai-worker B) · done — e2798c4 — backend/frontend Dockerfiles, nginx, compose, dockerignore, README stack docs (frontend lazy routes/fonts delivered with T4).
 - T4 · S4+S5 · delegated (gentle-ai-worker C) · done — 398c918 + 5d761eb + f2c8954 + c00f402 — brand assets/fonts/theme tokens, UI/UX redesign, lazy routes, auth pages, institutional shell, design proposal gallery.
 - T5 · S6 · inline · done — verification runs below + independent verifier recheck; feature-doc commit follows.
+- T6 · S7 · inline · done — apply design direction E (Teal bento) to theme/auth/shell/dashboard and all pages via tokens; verify build + screenshots.
 
 ## Log
 
@@ -71,3 +80,6 @@ Source of truth: `/mnt/d/Colmayor/Manual de comunicaciones y mercadeo V7.pdf` (p
 - L7 Post-fix verification evidence: `backend`: `python -m compileall -q app main.py && pytest -q` → 31 passed; `frontend`: `npm run build` → ok (built 5.20s, lazy route chunks); PostgreSQL 16 smoke: base schema + migrations 004–007 twice idempotent, RLS enabled on 6 tables, trigger assigns `editor` despite forged metadata, unknown profile id rejected by FK, auth-user delete cascades profile, legacy guest row cleaned while valid profile kept, seed 4 PA/3 PO; `docker compose config -q` ok; images `gpp-backend:local` + `gpp-frontend:local` built; compose smoke with dummy env → `/health` 200 `{"status":"ok","version":"1.0.0"}`, `/api/matrices` 200, `/login` 200 SPA, hashed asset 200 with `Cache-Control: public, max-age=31536000, immutable`. Remote Supabase migration application and Vercel/Railway deployment remain out of scope (no credentials/consent).
 - L8 Independent recheck (gentle-ai-verify, same session, HEAD bb58450): all previously reported blockers resolved — S1 MET (profiles FK + orphan cleanup + cascade verified live in PostgreSQL 16, legacy migration keeps valid data), S2 MET (Excel branding verified incl. custom color + logo; roles ignore forged metadata; 31 tests pass), S3/S4 confirmed MET/unaffected, S5 MET (8.42:1 contrast, 44px touch targets, build OK), S6 MET (Risk lines on every commit, tasks/evidence recorded, cached image compose smoke OK). No remaining blockers. Scratch paths `/tmp/gpp-recheck-JY9hMt` and `/tmp/gpp-verify-rK2Rxd` removed by parent.
 - L9 Native review (gentle-ai review, RDD on): assess reported `risk: high` (`high_risk`); preflight required the intended-untracked selection (excluded pre-existing untracked work); `review.start --consent=relay` for the full 97-file branch candidate returned `lens_context_budget_exceeded` (no authority created, nothing to abandon). Per contract, this candidate must be reviewed as smaller chained commits if native review is desired. Independent verification (L7) and recheck (L8) are complete; no deploy performed.
+- L10 (2026-12-27, verbatim user selection after viewing `docs/design-propuestas/index.html`): "2" — selects Propuesta 2 · Académico claro (direction B) to be implemented in the frontend.
+
+- L11 (2026-12-27, verbatim user request): "aplica la propuesta E, aplicala a toda la aplicación y muestrame la aplicación primero en local" — supersedes L10 selection; implement direction E across the whole app and run local app preview.

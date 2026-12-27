@@ -24,6 +24,14 @@ export interface ActionPlan {
   element: string
   action: string
   responsible?: string
-  due_date?: string
+  due_date?: string | null
   status: 'pendiente' | 'en_progreso' | 'completada'
+  priority?: string
+  why?: string | null
+  where?: string | null
+  how?: string | null
+  how_much?: string | null
+  progress?: number
+  evidence_url?: string | null
+  start_date?: string | null
 }

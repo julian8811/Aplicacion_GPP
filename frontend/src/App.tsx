@@ -14,6 +14,8 @@ const PAEvaluationPage = lazy(() => import('@/pages/PAEvaluationPage').then(m =>
 const POEvaluationPage = lazy(() => import('@/pages/POEvaluationPage').then(m => ({ default: m.POEvaluationPage })))
 const ResultsPage = lazy(() => import('@/pages/ResultsPage').then(m => ({ default: m.ResultsPage })))
 const ActionPlanPage = lazy(() => import('@/pages/ActionPlanPage').then(m => ({ default: m.ActionPlanPage })))
+const ProcessesPage = lazy(() => import('@/pages/ProcessesPage').then(m => ({ default: m.ProcessesPage })))
+const CompliancePage = lazy(() => import('@/pages/CompliancePage').then(m => ({ default: m.CompliancePage })))
 const RecommendationsPage = lazy(() => import('@/pages/RecommendationsPage').then(m => ({ default: m.RecommendationsPage })))
 const HistoryPage = lazy(() => import('@/pages/HistoryPage').then(m => ({ default: m.HistoryPage })))
 const BenchmarkingPage = lazy(() => import('@/pages/BenchmarkingPage').then(m => ({ default: m.BenchmarkingPage })))
@@ -49,6 +51,8 @@ export default function App() {
               <Route path="results" element={<ResultsPage />} />
               <Route path="results/:id" element={<ResultsPage />} />
               <Route path="action-plans" element={<ActionPlanPage />} />
+              <Route path="processes" element={<ProcessesPage />} />
+              <Route path="compliance" element={<CompliancePage />} />
               <Route path="recommendations" element={<RecommendationsPage />} />
               <Route path="history" element={<HistoryPage />} />
               <Route path="benchmarking" element={<BenchmarkingPage />} />

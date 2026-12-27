@@ -13,6 +13,8 @@ import {
   FileDown,
   Users,
   Calendar,
+  Network,
+  ShieldCheck,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -36,6 +38,8 @@ const navGroups: Array<{ label: string; items: NavItem[] }> = [
     label: 'Gestión',
     items: [
       { to: '/action-plans', icon: CheckSquare, label: 'Plan de Accion' },
+      { to: '/processes', icon: Network, label: 'Procesos' },
+      { to: '/compliance', icon: ShieldCheck, label: 'Cumplimiento' },
       { to: '/templates', icon: FileDown, label: 'Plantillas' },
       { to: '/schedules', icon: Calendar, label: 'Programacion' },
       { to: '/compare', icon: Users, label: 'Comparar' },
@@ -66,6 +70,8 @@ const iconMap: Record<string, LucideIcon> = {
   FileDown,
   Users,
   Calendar,
+  Network,
+  ShieldCheck,
 }
 
 export function Sidebar({ collapsed, overdueCount = 0, adminLinks = [] }: SidebarProps) {

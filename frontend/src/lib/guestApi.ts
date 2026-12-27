@@ -7,6 +7,7 @@ import {
   computeBreakdown,
   computeRecommendations,
   computeResultSummary,
+  computeStandards,
   enrichEvaluation,
   guestId,
   guestState,
@@ -14,6 +15,7 @@ import {
   type GuestActionPlan,
   type GuestEvaluation,
   type GuestNotificationPreferences,
+  type GuestProcess,
   type GuestRatingValues,
   type GuestSchedule,
   type GuestTemplate,
@@ -107,6 +109,18 @@ function isTruthyParam(value: unknown): boolean {
 
 function round1(value: number): number {
   return Math.round(value * 10) / 10
+}
+
+function normalizeProgress(value: unknown): number {
+  if (value === null || value === undefined || value === '') return 0
+  const numeric = Number(value)
+  if (Number.isNaN(numeric)) return 0
+  return Math.max(0, Math.min(100, Math.round(numeric)))
+}
+
+function normalizeCriticality(value: unknown): GuestProcess['criticality'] {
+  const normalized = String(value || 'media').toLowerCase()
+  return normalized === 'alta' || normalized === 'baja' ? normalized : 'media'
 }
 
 function nextDueForFrequency(currentIso: string, frequency: GuestSchedule['frequency']): string {
@@ -249,6 +263,13 @@ export async function guestAdapter(config: InternalAxiosRequestConfig): Promise<
           due_date: body.due_date || null,
           status: body.status || 'pendiente',
           priority: body.priority,
+          why: body.why ?? null,
+          where: body.where ?? null,
+          how: body.how ?? null,
+          how_much: body.how_much ?? null,
+          progress: normalizeProgress(body.progress),
+          evidence_url: body.evidence_url || null,
+          start_date: body.start_date || null,
           reminder_sent: false,
           owner_id: GUEST_USER_ID,
           created_at: nowIso,
@@ -274,12 +295,21 @@ export async function guestAdapter(config: InternalAxiosRequestConfig): Promise<
           'due_date',
           'status',
           'priority',
+          'why',
+          'where',
+          'how',
+          'how_much',
+          'evidence_url',
+          'start_date',
           'reminder_sent',
         ]
         for (const key of keys) {
           if (Object.prototype.hasOwnProperty.call(body, key)) {
             ;(current as unknown as Record<string, unknown>)[key] = body[key]
           }
+        }
+        if (Object.prototype.hasOwnProperty.call(body, 'progress')) {
+          current.progress = normalizeProgress(body.progress)
         }
         current.updated_at = new Date().toISOString()
         return ok(config, clone(current))
@@ -289,6 +319,101 @@ export async function guestAdapter(config: InternalAxiosRequestConfig): Promise<
         return ok(config, { message: 'Deleted successfully' })
       }
     }
+  }
+
+  // Processes (S2)
+  if (segments[0] === 'processes') {
+    if (segments.length === 1) {
+      if (method === 'get') {
+        const list = [...guestState.processes].sort(
+          (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+        )
+        return ok(config, clone(list))
+      }
+      if (method === 'post') {
+        const name = String(body.name || '').trim()
+        if (!name) return fail(config, 400, 'El nombre del proceso es obligatorio')
+        const category = body.category === 'PA' || body.category === 'PO' ? body.category : null
+        if (!category) return fail(config, 400, 'La categoría debe ser PA o PO')
+        const aspect = String(body.aspect || '').trim()
+        if (!aspect) return fail(config, 400, 'El aspecto es obligatorio')
+        const nowIso = new Date().toISOString()
+        const process: GuestProcess = {
+          id: guestId('process'),
+          owner_id: GUEST_USER_ID,
+          name,
+          description: body.description ?? null,
+          category,
+          aspect,
+          responsible: body.responsible ?? null,
+          inputs: body.inputs ?? null,
+          outputs: body.outputs ?? null,
+          interactions: body.interactions ?? null,
+          criticality: normalizeCriticality(body.criticality),
+          created_at: nowIso,
+          updated_at: nowIso,
+        }
+        guestState.processes.unshift(process)
+        return ok(config, clone(process), 201)
+      }
+    }
+
+    if (segments.length === 2) {
+      const id = segments[1]
+      const index = guestState.processes.findIndex((item) => item.id === id)
+      if (index === -1) return fail(config, 404, 'Process not found')
+      const current = guestState.processes[index]
+
+      if (method === 'get') {
+        return ok(config, clone(current))
+      }
+      if (method === 'put' || method === 'patch') {
+        if (Object.prototype.hasOwnProperty.call(body, 'name')) {
+          const name = String(body.name ?? '').trim()
+          if (!name) return fail(config, 400, 'El nombre del proceso es obligatorio')
+          current.name = name
+        }
+        if (Object.prototype.hasOwnProperty.call(body, 'category')) {
+          if (body.category !== 'PA' && body.category !== 'PO') {
+            return fail(config, 400, 'La categoría debe ser PA o PO')
+          }
+          current.category = body.category
+        }
+        if (Object.prototype.hasOwnProperty.call(body, 'aspect')) {
+          const aspect = String(body.aspect ?? '').trim()
+          if (!aspect) return fail(config, 400, 'El aspecto es obligatorio')
+          current.aspect = aspect
+        }
+        const nullableKeys: Array<'description' | 'responsible' | 'inputs' | 'outputs' | 'interactions'> = [
+          'description',
+          'responsible',
+          'inputs',
+          'outputs',
+          'interactions',
+        ]
+        for (const key of nullableKeys) {
+          if (Object.prototype.hasOwnProperty.call(body, key)) {
+            current[key] = body[key]
+          }
+        }
+        if (Object.prototype.hasOwnProperty.call(body, 'criticality')) {
+          current.criticality = normalizeCriticality(body.criticality)
+        }
+        current.updated_at = new Date().toISOString()
+        return ok(config, clone(current))
+      }
+      if (method === 'delete') {
+        guestState.processes.splice(index, 1)
+        return ok(config, { message: 'Deleted successfully' })
+      }
+    }
+  }
+
+  // ISO 9001 referential compliance (S5)
+  if (method === 'get' && segments[0] === 'standards' && segments.length === 2) {
+    const evaluation = evaluationById(segments[1])
+    if (!evaluation) return fail(config, 404, 'Evaluation not found')
+    return ok(config, computeStandards(evaluation))
   }
 
   // Recommendations

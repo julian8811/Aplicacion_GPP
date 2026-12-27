@@ -21,6 +21,184 @@ import { useState } from 'react'
 import { cn, formatDate, getScoreColor, parseLocalDate } from '@/lib/utils'
 import { toast } from '@/lib/toast'
 import { BRAND, CHART_SERIES_PA, CHART_SERIES_PO, getScoreHex } from '@/lib/brand'
+import type { Maturity, MaturitySummary } from '@/types'
+
+const MATURITY_SCALE = [
+  { level: 1, code: 'N1', label: 'Inicial', range: '0–20%' },
+  { level: 2, code: 'N2', label: 'Básico', range: '>20–40%' },
+  { level: 3, code: 'N3', label: 'Definido', range: '>40–60%' },
+  { level: 4, code: 'N4', label: 'Gestionado', range: '>60–80%' },
+  { level: 5, code: 'N5', label: 'Optimizado', range: '>80–100%' },
+] as const
+
+function maturityLevelMeta(level: number) {
+  return MATURITY_SCALE.find((entry) => entry.level === level) || MATURITY_SCALE[0]
+}
+
+function maturityPillClasses(level: number) {
+  if (level >= 5) return 'bg-colmayor-lime text-colmayor-navy'
+  if (level === 4) return 'bg-colmayor-teal text-white'
+  if (level === 3) return 'bg-colmayor-teal-100 text-colmayor-teal-800'
+  if (level === 2) return 'bg-warning/10 text-warning'
+  return 'bg-error/10 text-error'
+}
+
+function MaturitySection({ maturity }: { maturity?: Maturity }) {
+  if (!maturity || !maturity.overall) return null
+
+  const overall: MaturitySummary = maturity.overall
+  const levelMeta = maturityLevelMeta(overall.level)
+  const code = overall.code || levelMeta.code
+  const pct = Math.max(0, Math.min(100, Number(overall.pct) || 0))
+  const aspectEntries = Object.entries(maturity.by_aspect || {})
+
+  return (
+    <Card className="mb-0 overflow-hidden">
+      <CardHeader>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <CardTitle>Madurez</CardTitle>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Nivel de madurez de la gestión según tus resultados
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-3">
+            <span
+              className={cn(
+                'inline-flex items-center rounded-full px-3 py-1 text-sm font-bold',
+                maturityPillClasses(overall.level)
+              )}
+            >
+              {code} · {overall.label}
+            </span>
+            <span className="text-3xl font-bold leading-none tracking-tight text-foreground">
+              {pct.toFixed(0)}%
+            </span>
+          </div>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-6">
+        <div>
+          <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
+            {MATURITY_SCALE.map((entry) => {
+              const active = entry.level === overall.level
+              const reached = entry.level <= overall.level
+              return (
+                <div
+                  key={entry.level}
+                  className={cn(
+                    'rounded-lg border px-1.5 py-2 text-center transition-colors sm:px-3',
+                    active
+                      ? 'border-colmayor-teal bg-colmayor-teal-50 text-colmayor-teal-800'
+                      : reached
+                      ? 'border-colmayor-teal/30 bg-colmayor-teal-50/40 text-foreground'
+                      : 'border-border bg-secondary/30 text-muted-foreground'
+                  )}
+                >
+                  <span className="block text-[11px] font-bold uppercase tracking-wide sm:text-xs">
+                    {entry.code}
+                  </span>
+                  <span className="mt-0.5 block truncate text-[11px] font-medium sm:text-xs">
+                    {entry.label}
+                  </span>
+                  <span className="hidden text-[10px] text-muted-foreground sm:block">
+                    {entry.range}
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+          <div className="mt-3 h-2 overflow-hidden rounded-full bg-colmayor-navy/[0.06]">
+            <div
+              className="h-full rounded-full bg-colmayor-teal"
+              style={{ width: `${pct}%` }}
+            />
+          </div>
+        </div>
+
+        {overall.description && (
+          <p className="text-sm leading-relaxed text-muted-foreground">{overall.description}</p>
+        )}
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="min-w-0 rounded-xl border border-colmayor-navy/[0.07] bg-[#F8FAF9] p-4">
+            <p className="text-xs font-bold uppercase tracking-[0.08em] text-muted-foreground">
+              Próximo nivel
+            </p>
+            {overall.next_label ? (
+              <p className="mt-1.5 text-sm font-semibold text-foreground">
+                {overall.gap_to_next !== null && overall.gap_to_next !== undefined
+                  ? `Faltan ${overall.gap_to_next} pts para N${overall.next_level} ${overall.next_label}`
+                  : `Siguiente: N${overall.next_level} ${overall.next_label}`}
+              </p>
+            ) : (
+              <p className="mt-1.5 text-sm font-semibold text-foreground">Nivel máximo alcanzado</p>
+            )}
+          </div>
+          <div className="min-w-0 rounded-xl border border-colmayor-navy/[0.07] bg-[#F8FAF9] p-4">
+            <p className="text-xs font-bold uppercase tracking-[0.08em] text-muted-foreground">
+              Próxima acción
+            </p>
+            <p className="mt-1.5 break-words text-sm leading-relaxed text-foreground">
+              {overall.next_action || 'Mantener y replicar las buenas prácticas.'}
+            </p>
+          </div>
+        </div>
+
+        {aspectEntries.length > 0 && (
+          <div>
+            <h3 className="mb-3 text-sm font-medium text-muted-foreground">Madurez por aspecto</h3>
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+              {aspectEntries.map(([aspect, info]) => {
+                const aspectPct = Math.max(0, Math.min(100, Number(info.pct) || 0))
+                const aspectMeta = maturityLevelMeta(info.level)
+                return (
+                  <div
+                    key={aspect}
+                    className="min-w-0 rounded-xl border border-colmayor-navy/[0.07] bg-[#F8FAF9] p-4"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="min-w-0 break-words text-sm font-semibold leading-snug">{aspect}</p>
+                      <span
+                        className={cn(
+                          'shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide',
+                          maturityPillClasses(info.level)
+                        )}
+                      >
+                        {aspectMeta.code} · {info.label || aspectMeta.label}
+                      </span>
+                    </div>
+                    <div className="mt-3 flex items-center gap-2">
+                      <div className="h-2 flex-1 overflow-hidden rounded-full bg-colmayor-navy/[0.08]">
+                        <div
+                          className="h-full rounded-full bg-colmayor-teal"
+                          style={{ width: `${aspectPct}%` }}
+                        />
+                      </div>
+                      <span className="shrink-0 text-sm font-bold text-foreground">
+                        {aspectPct.toFixed(0)}%
+                      </span>
+                    </div>
+                    <p className="mt-2 text-xs text-muted-foreground">
+                      {info.next_label && info.gap_to_next !== null && info.gap_to_next !== undefined
+                        ? `Brecha: ${info.gap_to_next} pts para ${info.next_label}`
+                        : 'Nivel máximo alcanzado'}
+                    </p>
+                    {info.next_action && (
+                      <p className="mt-2 break-words text-xs leading-relaxed text-foreground/80">
+                        {info.next_action}
+                      </p>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
 
 // Types for ResultsPage
 interface ResultsData {
@@ -485,6 +663,9 @@ export function ResultsPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Maturity */}
+      <MaturitySection maturity={evaluation.maturity as Maturity | undefined} />
 
       {/* PA and PO bar charts */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">

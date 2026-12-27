@@ -14,6 +14,24 @@ export interface User {
 
 export type Role = 'owner' | 'admin' | 'editor' | 'viewer'
 
+// Maturity model types (S1)
+export interface MaturitySummary {
+  pct: number
+  level: number
+  code?: string
+  label: string
+  description?: string
+  next_level: number | null
+  next_label: string | null
+  gap_to_next: number | null
+  next_action: string | null
+}
+
+export interface Maturity {
+  overall: MaturitySummary
+  by_aspect: Record<string, MaturitySummary>
+}
+
 // Evaluation types
 export interface Evaluation {
   id: string
@@ -24,6 +42,9 @@ export interface Evaluation {
   po_pct: number
   evaluaciones_pa: Record<string, Record<string, number>>
   evaluaciones_po: Record<string, Record<string, number>>
+  pa_breakdown?: Record<string, number>
+  po_breakdown?: Record<string, number>
+  maturity?: Maturity
   owner_id?: string
   establishment_name?: string
   action_plans?: ActionPlan[]
@@ -36,8 +57,16 @@ export interface ActionPlan {
   element: string
   action: string
   responsible?: string
-  due_date?: string
+  due_date?: string | null
   status: ActionPlanStatus
+  priority?: string
+  why?: string | null
+  where?: string | null
+  how?: string | null
+  how_much?: string | null
+  progress?: number
+  evidence_url?: string | null
+  start_date?: string | null
   reminder_sent?: boolean
   owner_id?: string
   created_at?: string
@@ -45,6 +74,52 @@ export interface ActionPlan {
 }
 
 export type ActionPlanStatus = 'pendiente' | 'en_progreso' | 'completada'
+
+// Process map types (S2)
+export type ProcessCategory = 'PA' | 'PO'
+export type ProcessCriticality = 'alta' | 'media' | 'baja'
+
+export interface ProcessRecord {
+  id: string
+  owner_id?: string
+  name: string
+  description?: string | null
+  category: ProcessCategory
+  aspect: string
+  responsible?: string | null
+  inputs?: string | null
+  outputs?: string | null
+  interactions?: string | null
+  criticality: ProcessCriticality
+  created_at?: string
+  updated_at?: string
+}
+
+export type ProcessInput = Omit<ProcessRecord, 'id' | 'owner_id' | 'created_at' | 'updated_at'>
+
+// ISO 9001 referential compliance types (S5)
+export type StandardStatus = 'Cumple' | 'Parcial' | 'Brecha'
+
+export interface StandardAspect {
+  aspect: string
+  pct: number
+  category: ProcessCategory
+}
+
+export interface StandardChapter {
+  code: string
+  title: string
+  description: string
+  compliance_pct: number
+  status: StandardStatus
+  aspects: StandardAspect[]
+}
+
+export interface StandardsResponse {
+  framework: string
+  overall_pct: number
+  chapters: StandardChapter[]
+}
 
 // Template types
 export interface Template {

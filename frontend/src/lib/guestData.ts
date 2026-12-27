@@ -1,4 +1,5 @@
 import { parseLocalDate, toLocalDateString } from './utils'
+import type { Maturity, MaturitySummary, StandardChapter, StandardsResponse } from '../types'
 
 export const GUEST_USER_ID = '00000000-0000-0000-0000-000000000000'
 
@@ -190,8 +191,31 @@ export interface GuestActionPlan {
   due_date: string | null
   status: 'pendiente' | 'en_progreso' | 'completada'
   priority?: string
+  why?: string | null
+  where?: string | null
+  how?: string | null
+  how_much?: string | null
+  progress?: number
+  evidence_url?: string | null
+  start_date?: string | null
   reminder_sent?: boolean
   owner_id: string
+  created_at: string
+  updated_at: string
+}
+
+export interface GuestProcess {
+  id: string
+  owner_id: string
+  name: string
+  description: string | null
+  category: 'PA' | 'PO'
+  aspect: string
+  responsible: string | null
+  inputs: string | null
+  outputs: string | null
+  interactions: string | null
+  criticality: 'alta' | 'media' | 'baja'
   created_at: string
   updated_at: string
 }
@@ -256,6 +280,7 @@ export interface GuestState {
   notificationPreferences: GuestNotificationPreferences
   evaluations: GuestEvaluation[]
   actionPlans: GuestActionPlan[]
+  processes: GuestProcess[]
   templates: GuestTemplate[]
   schedules: GuestSchedule[]
   benchmarks: GuestBenchmark[]
@@ -290,6 +315,206 @@ const RECOMENDACIONES: Record<string, Record<string, string>> = {
   'LOGÍSTICA EXTERNA': {
     'Distribución': 'Implementar encuestas de satisfacción digitales (NPS) y protocolos de recuperación de servicio.',
   },
+}
+
+// ── Maturity model (S1) — mirrors backend/app/maturity.py ──────────────────
+export const MATURITY_LEVELS = [
+  {
+    level: 1,
+    code: 'N1',
+    label: 'Inicial',
+    max: 20,
+    description: 'Los procesos son incipientes, informales y dependen de esfuerzos individuales.',
+  },
+  {
+    level: 2,
+    code: 'N2',
+    label: 'Básico',
+    max: 40,
+    description: 'Existen prácticas básicas y algunos controles documentados, sin estandarización completa.',
+  },
+  {
+    level: 3,
+    code: 'N3',
+    label: 'Definido',
+    max: 60,
+    description: 'Los procesos clave están definidos, documentados y comunicados de forma consistente.',
+  },
+  {
+    level: 4,
+    code: 'N4',
+    label: 'Gestionado',
+    max: 80,
+    description: 'Los procesos se miden con indicadores y se gestionan de forma sistemática.',
+  },
+  {
+    level: 5,
+    code: 'N5',
+    label: 'Optimizado',
+    max: 100,
+    description: 'La mejora continua es sostenida, basada en datos e innovación.',
+  },
+] as const
+
+const MATURITY_DEFAULT_NEXT_ACTION =
+  'Consolidar la medición de indicadores y documentar las acciones de mejora para avanzar al siguiente nivel.'
+
+function round1(value: number): number {
+  return Math.round(value * 10) / 10
+}
+
+export function maturityLevelForPct(pct: number) {
+  const clamped = Math.max(0, Math.min(100, Number(pct) || 0))
+  if (clamped <= 20) return MATURITY_LEVELS[0]
+  if (clamped <= 40) return MATURITY_LEVELS[1]
+  if (clamped <= 60) return MATURITY_LEVELS[2]
+  if (clamped <= 80) return MATURITY_LEVELS[3]
+  return MATURITY_LEVELS[4]
+}
+
+function recommendationForAspect(aspect: string): string | null {
+  const elements = RECOMENDACIONES[aspect]
+  if (!elements) return null
+  const first = Object.values(elements)[0]
+  return first ?? null
+}
+
+function buildMaturitySummary(
+  rawPct: number,
+  nextAction: string | null,
+  includeMeta: boolean
+): MaturitySummary {
+  const pct = round1(Math.max(0, Math.min(100, Number(rawPct) || 0)))
+  const current = maturityLevelForPct(pct)
+  const next = MATURITY_LEVELS.find((level) => level.level === current.level + 1)
+  const gap = next ? Math.max(0.1, round1(current.max - pct)) : null
+  const summary: MaturitySummary = {
+    pct,
+    level: current.level,
+    label: current.label,
+    next_level: next ? next.level : null,
+    next_label: next ? next.label : null,
+    gap_to_next: gap,
+    next_action: next ? nextAction : null,
+  }
+  if (includeMeta) {
+    summary.code = current.code
+    summary.description = current.description
+  }
+  return summary
+}
+
+export function computeMaturity(
+  overallPct: number,
+  breakdown: Record<string, number>
+): Maturity {
+  const byAspect: Record<string, MaturitySummary> = {}
+  let weakest: { aspect: string; pct: number } | null = null
+
+  for (const [aspect, value] of Object.entries(breakdown || {})) {
+    const pct = round1(Math.max(0, Math.min(100, Number(value) || 0)))
+    byAspect[aspect] = buildMaturitySummary(pct, recommendationForAspect(aspect), false)
+    if (!weakest || pct < weakest.pct) weakest = { aspect, pct }
+  }
+
+  const overallAction =
+    (weakest ? recommendationForAspect(weakest.aspect) : null) || MATURITY_DEFAULT_NEXT_ACTION
+
+  return {
+    overall: buildMaturitySummary(overallPct, overallAction, true),
+    by_aspect: byAspect,
+  }
+}
+
+// ── ISO 9001 referential compliance catalog (S5) ───────────────────────────
+export const ISO_FRAMEWORK_LABEL = 'ISO 9001 (referencial)'
+
+export const ISO_CHAPTERS: Array<{
+  code: string
+  title: string
+  description: string
+  aspects: string[]
+}> = [
+  {
+    code: '4',
+    title: 'Contexto de la organización',
+    description: 'Comprensión del contexto, partes interesadas y alcance del sistema de gestión.',
+    aspects: ['PLANEACIÓN'],
+  },
+  {
+    code: '5',
+    title: 'Liderazgo',
+    description: 'Compromiso de la dirección, política de calidad y roles con responsabilidad.',
+    aspects: ['DIRECCIÓN'],
+  },
+  {
+    code: '6',
+    title: 'Planificación',
+    description: 'Objetivos de calidad, riesgos y oportunidades, y planificación de cambios.',
+    aspects: ['PLANEACIÓN', 'CONTROL'],
+  },
+  {
+    code: '7',
+    title: 'Apoyo',
+    description: 'Recursos, competencia, comunicación e información documentada.',
+    aspects: ['ORGANIZACIÓN'],
+  },
+  {
+    code: '8',
+    title: 'Operación',
+    description: 'Planificación y control operacional, productos y servicios, y proveedores externos.',
+    aspects: ['LOGÍSTICA DE COMPRAS', 'GESTIÓN DE PRODUCCIÓN', 'LOGÍSTICA EXTERNA'],
+  },
+  {
+    code: '9',
+    title: 'Evaluación del desempeño',
+    description: 'Seguimiento, medición, análisis, evaluación y auditoría interna.',
+    aspects: ['CONTROL'],
+  },
+  {
+    code: '10',
+    title: 'Mejora',
+    description: 'No conformidad, acción correctiva y mejora continua.',
+    aspects: ['CONTROL', 'DIRECCIÓN'],
+  },
+]
+
+export function standardsStatusForPct(pct: number): 'Cumple' | 'Parcial' | 'Brecha' {
+  if (pct >= 75) return 'Cumple'
+  if (pct >= 60) return 'Parcial'
+  return 'Brecha'
+}
+
+export function computeStandards(evaluation: GuestEvaluation): StandardsResponse {
+  const paBreakdown = computeBreakdown(evaluation.evaluaciones_pa || {}, MATRIZ_PA)
+  const poBreakdown = computeBreakdown(evaluation.evaluaciones_po || {}, MATRIZ_PO)
+
+  const chapters: StandardChapter[] = ISO_CHAPTERS.map((chapter) => {
+    const aspects = chapter.aspects.map((aspect) => {
+      const category: 'PA' | 'PO' = Object.prototype.hasOwnProperty.call(paBreakdown, aspect) ? 'PA' : 'PO'
+      const raw = category === 'PA' ? paBreakdown[aspect] : poBreakdown[aspect]
+      const pct = round1(Math.max(0, Math.min(100, Number(raw) || 0)))
+      return { aspect, pct, category }
+    })
+    const compliancePct =
+      aspects.length > 0
+        ? round1(aspects.reduce((sum, item) => sum + item.pct, 0) / aspects.length)
+        : 0
+    return {
+      code: chapter.code,
+      title: chapter.title,
+      description: chapter.description,
+      compliance_pct: compliancePct,
+      status: standardsStatusForPct(compliancePct),
+      aspects,
+    }
+  })
+
+  return {
+    framework: ISO_FRAMEWORK_LABEL,
+    overall_pct: round1(Math.max(0, Math.min(100, Number(evaluation.general_pct) || 0))),
+    chapters,
+  }
 }
 
 export function clone<T>(value: T): T {
@@ -434,12 +659,20 @@ export function enrichEvaluation(evaluation: GuestEvaluation) {
   const paPct = Number(evaluation.pa_pct || 0)
   const poPct = Number(evaluation.po_pct || 0)
 
+  const paBreakdown = computeBreakdown(evalsPa, MATRIZ_PA)
+  const poBreakdown = computeBreakdown(evalsPo, MATRIZ_PO)
+  const maturity = computeMaturity(Number(evaluation.general_pct || 0), {
+    ...paBreakdown,
+    ...poBreakdown,
+  })
+
   return {
     ...clone(evaluation),
-    pa_breakdown: computeBreakdown(evalsPa, MATRIZ_PA),
-    po_breakdown: computeBreakdown(evalsPo, MATRIZ_PO),
+    pa_breakdown: paBreakdown,
+    po_breakdown: poBreakdown,
     questions: buildQuestions(evalsPa, evalsPo),
     priority: computePriority(paPct, poPct),
+    maturity,
   }
 }
 
@@ -619,7 +852,15 @@ function createInitialState(): GuestState {
         action: 'Documentar los procesos críticos del establecimiento',
         responsible: 'Equipo de calidad',
         due_date: toLocalDateString(daysOffset(5)),
+        start_date: toLocalDateString(daysOffset(-10)),
         status: 'pendiente',
+        priority: 'ALTA',
+        why: 'Fortalecer la estandarización y facilitar la inducción del personal.',
+        where: 'Área administrativa y operativa',
+        how: 'Talleres participativos y elaboración de flujogramas por proceso.',
+        how_much: '$1.500.000 COP',
+        progress: 25,
+        evidence_url: 'https://example.com/evidencia/procesos.pdf',
         owner_id: GUEST_USER_ID,
         created_at: nowIso,
         updated_at: nowIso,
@@ -631,8 +872,98 @@ function createInitialState(): GuestState {
         action: 'Programar mantenimiento preventivo de equipos',
         responsible: 'Jefe de producción',
         due_date: toLocalDateString(daysOffset(-20)),
+        start_date: toLocalDateString(daysOffset(-45)),
         status: 'completada',
+        priority: 'MEDIA',
+        why: 'Reducir paradas no programadas y extender la vida útil de los equipos.',
+        where: 'Planta de producción',
+        how: 'Cronograma anual de mantenimiento con proveedor especializado.',
+        how_much: '$3.200.000 COP',
+        progress: 100,
+        evidence_url: 'https://example.com/evidencia/mantenimiento.pdf',
         owner_id: GUEST_USER_ID,
+        created_at: nowIso,
+        updated_at: nowIso,
+      },
+      {
+        id: 'guest-plan-3',
+        evaluation_id: evaluation2.id,
+        element: 'Análisis del contexto',
+        action: 'Socializar la matriz DOFA con los líderes de área',
+        responsible: 'Gerencia general',
+        due_date: toLocalDateString(daysOffset(14)),
+        start_date: toLocalDateString(daysOffset(-4)),
+        status: 'en_progreso',
+        priority: 'ALTA',
+        why: 'Alinear la planeación estratégica con el contexto interno y externo.',
+        where: 'Comité de gerencia',
+        how: 'Sesiones mensuales de análisis y seguimiento a acciones.',
+        how_much: '$600.000 COP',
+        progress: 60,
+        evidence_url: null,
+        owner_id: GUEST_USER_ID,
+        created_at: nowIso,
+        updated_at: nowIso,
+      },
+    ],
+    processes: [
+      {
+        id: 'guest-process-1',
+        owner_id: GUEST_USER_ID,
+        name: 'Planeación estratégica',
+        description: 'Definición de misión, visión, objetivos y seguimiento al plan estratégico.',
+        category: 'PA',
+        aspect: 'PLANEACIÓN',
+        responsible: 'Gerencia general',
+        inputs: 'Análisis del contexto, requisitos legales, expectativas de partes interesadas',
+        outputs: 'Plan estratégico, objetivos de calidad, presupuesto anual',
+        interactions: 'Dirección, Control y Gestión de producción',
+        criticality: 'alta',
+        created_at: nowIso,
+        updated_at: nowIso,
+      },
+      {
+        id: 'guest-process-2',
+        owner_id: GUEST_USER_ID,
+        name: 'Gestión del talento humano',
+        description: 'Selección, inducción, formación y evaluación del personal.',
+        category: 'PA',
+        aspect: 'ORGANIZACIÓN',
+        responsible: 'Coordinación de talento humano',
+        inputs: 'Necesidades de personal, perfiles de cargo, plan de formación',
+        outputs: 'Personal competente, registros de formación, evaluaciones de desempeño',
+        interactions: 'Planeación estratégica y Gestión de producción',
+        criticality: 'media',
+        created_at: nowIso,
+        updated_at: nowIso,
+      },
+      {
+        id: 'guest-process-3',
+        owner_id: GUEST_USER_ID,
+        name: 'Control de producción',
+        description: 'Programación, ejecución y control de tiempos y temperaturas de producción.',
+        category: 'PO',
+        aspect: 'GESTIÓN DE PRODUCCIÓN',
+        responsible: 'Jefe de producción',
+        inputs: 'Materias primas, órdenes de producción, fichas técnicas',
+        outputs: 'Producto terminado conforme, registros de proceso',
+        interactions: 'Logística de compras, Logística externa y Equipos',
+        criticality: 'alta',
+        created_at: nowIso,
+        updated_at: nowIso,
+      },
+      {
+        id: 'guest-process-4',
+        owner_id: GUEST_USER_ID,
+        name: 'Distribución y entrega',
+        description: 'Despacho, transporte y entrega del producto al cliente final.',
+        category: 'PO',
+        aspect: 'LOGÍSTICA EXTERNA',
+        responsible: 'Coordinador logístico',
+        inputs: 'Producto terminado, guías de transporte, pedidos de clientes',
+        outputs: 'Producto entregado, encuestas de satisfacción',
+        interactions: 'Control de producción y Gestión comercial',
+        criticality: 'baja',
         created_at: nowIso,
         updated_at: nowIso,
       },

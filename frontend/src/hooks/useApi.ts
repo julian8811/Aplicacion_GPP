@@ -12,9 +12,10 @@ interface Evaluation {
   evaluaciones_po?: any
   pa_breakdown?: Record<string, number>
   po_breakdown?: Record<string, number>
+  maturity?: import('@/types').Maturity
 }
 
-interface ActionPlan {
+export interface ActionPlan {
   id: string
   evaluation_id: string
   element: string
@@ -22,6 +23,14 @@ interface ActionPlan {
   responsible: string
   due_date: string | null
   status: 'pendiente' | 'en_progreso' | 'completada'
+  priority?: string
+  why?: string | null
+  where?: string | null
+  how?: string | null
+  how_much?: string | null
+  progress?: number
+  evidence_url?: string | null
+  start_date?: string | null
 }
 
 export function useMatrices() {

@@ -5,12 +5,38 @@ import api from '@/lib/api'
 import { useQuery } from '@tanstack/react-query'
 import { useActionPlans } from '@/hooks/useApi'
 import { useActionPlanStats } from '@/hooks/useActionPlanStats'
+import { useProcesses } from '@/hooks/useProcesses'
 import { ClipboardList, Eye, PlusCircle } from 'lucide-react'
-import { formatDate, formatShortDate } from '@/lib/utils'
+import { formatDate, formatShortDate, parseLocalDate } from '@/lib/utils'
 import { Skeleton } from '@/components/shared/Skeleton'
 import { BRAND } from '@/lib/brand'
+import {
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Legend,
+  ResponsiveContainer,
+  RadarChart,
+  PolarGrid,
+  PolarAngleAxis,
+  PolarRadiusAxis,
+  Radar,
+} from 'recharts'
 
 const ASPECT_BAR_COLORS = [BRAND.navy, BRAND.teal, BRAND.cyan, BRAND.lime, BRAND.yellow, BRAND.orange]
+
+const SHORT_ASPECT_LABELS: Record<string, string> = {
+  'PLANEACIÓN': 'Planeación',
+  'ORGANIZACIÓN': 'Organización',
+  'DIRECCIÓN': 'Dirección',
+  'CONTROL': 'Control',
+  'LOGÍSTICA DE COMPRAS': 'Compras',
+  'GESTIÓN DE PRODUCCIÓN': 'Producción',
+  'LOGÍSTICA EXTERNA': 'Logística ext.',
+}
 
 function scorePillClasses(pct: number) {
   if (pct >= 75) return 'bg-colmayor-teal-50 text-colmayor-teal-700'
@@ -42,6 +68,7 @@ export function DashboardPage() {
 
   const { data: stats } = useActionPlanStats()
   const { data: plans } = useActionPlans()
+  const { data: processes } = useProcesses()
 
   const latestEval = evaluations?.[0]
 
@@ -66,6 +93,37 @@ export function DashboardPage() {
   const breakdownTitle = latestDetail?.pa_breakdown && Object.keys(latestDetail.pa_breakdown).length > 0
     ? 'Aspectos PA'
     : 'Aspectos PO'
+
+  // Analytics (S4): trend across evaluations sorted by date + radar of latest aspects
+  const trendData = [...(evaluations || [])]
+    .sort(
+      (a: any, b: any) =>
+        parseLocalDate(a.fecha).getTime() - parseLocalDate(b.fecha).getTime()
+    )
+    .map((evaluation: any) => ({
+      fecha: formatShortDate(evaluation.fecha),
+      general: Math.round(Number(evaluation.general_pct ?? 0)),
+      pa: Math.round(Number(evaluation.pa_pct ?? 0)),
+      po: Math.round(Number(evaluation.po_pct ?? 0)),
+    }))
+
+  const radarData: Array<{ aspect: string; value: number }> = (() => {
+    const paEntries = Object.entries(latestDetail?.pa_breakdown || {})
+    const poEntries = Object.entries(latestDetail?.po_breakdown || {})
+    const entries = [...paEntries, ...poEntries] as Array<[string, unknown]>
+    if (entries.length === 0) return []
+    return entries.map(([aspect, value]) => ({
+      aspect: SHORT_ASPECT_LABELS[aspect] || aspect,
+      value: Math.max(0, Math.min(100, Math.round(Number(value) || 0))),
+    }))
+  })()
+
+  const processList = processes || []
+  const processCriticality = {
+    alta: processList.filter((item) => item.criticality === 'alta').length,
+    media: processList.filter((item) => item.criticality === 'media').length,
+    baja: processList.filter((item) => item.criticality === 'baja').length,
+  }
 
   const displayName = isGuest ? 'Invitado' : user?.email?.split('@')[0] || 'Usuario'
 
@@ -356,6 +414,162 @@ export function DashboardPage() {
             <p className="py-8 text-center text-sm text-muted-foreground">
               Sin desglose disponible.
             </p>
+          )}
+        </section>
+
+        {/* Trend chart */}
+        <section className="col-span-1 overflow-hidden rounded-[20px] border border-colmayor-navy/[0.07] bg-white p-7 shadow-[0_12px_30px_-24px_rgba(23,33,57,0.28)] xl:col-span-8">
+          <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 className="text-lg font-semibold tracking-[-0.01em]">Tendencia de cumplimiento</h3>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Evolución general, PA y PO en tus evaluaciones
+              </p>
+            </div>
+            <Link
+              to="/history"
+              className="shrink-0 whitespace-nowrap text-xs font-semibold text-colmayor-teal-700 hover:underline"
+            >
+              Ver historial →
+            </Link>
+          </div>
+          {trendData.length > 0 ? (
+            <div className="h-[280px] w-full overflow-hidden">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={trendData} margin={{ top: 8, right: 16, left: -12, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E6ECEC" />
+                  <XAxis
+                    dataKey="fecha"
+                    tick={{ fontSize: 11, fill: BRAND.mutedText }}
+                    tickMargin={8}
+                    minTickGap={16}
+                  />
+                  <YAxis
+                    domain={[0, 100]}
+                    tickFormatter={(value) => `${value}%`}
+                    tick={{ fontSize: 11, fill: BRAND.mutedText }}
+                    width={44}
+                  />
+                  <Tooltip
+                    formatter={(value: number) => `${value}%`}
+                    labelFormatter={(label) => `Evaluación: ${label}`}
+                  />
+                  <Legend wrapperStyle={{ fontSize: 12 }} />
+                  <Line
+                    type="monotone"
+                    dataKey="general"
+                    name="General"
+                    stroke={BRAND.teal}
+                    strokeWidth={2.5}
+                    dot={{ r: 3 }}
+                    activeDot={{ r: 5 }}
+                  />
+                  <Line
+                    type="monotone"
+                    dataKey="pa"
+                    name="PA"
+                    stroke={BRAND.navy}
+                    strokeWidth={2}
+                    dot={{ r: 3 }}
+                  />
+                  <Line
+                    type="monotone"
+                    dataKey="po"
+                    name="PO"
+                    stroke={BRAND.orange}
+                    strokeWidth={2}
+                    dot={{ r: 3 }}
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          ) : (
+            <p className="py-12 text-center text-sm text-muted-foreground">
+              Sin evaluaciones para mostrar tendencia.
+            </p>
+          )}
+        </section>
+
+        {/* Radar chart + process criticality summary */}
+        <section className="col-span-1 overflow-hidden rounded-[20px] border border-colmayor-navy/[0.07] bg-white p-7 shadow-[0_12px_30px_-24px_rgba(23,33,57,0.28)] xl:col-span-4">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <h3 className="text-lg font-semibold tracking-[-0.01em]">Aspectos última evaluación</h3>
+            {latestEval && (
+              <Link
+                to={`/results?id=${latestEval.id}`}
+                className="shrink-0 whitespace-nowrap text-xs font-semibold text-colmayor-teal-700 hover:underline"
+              >
+                Detalle
+              </Link>
+            )}
+          </div>
+          {radarData.length > 0 ? (
+            <div className="w-full overflow-hidden">
+              <ResponsiveContainer width="100%" height={250}>
+                <RadarChart data={radarData} outerRadius="66%">
+                  <PolarGrid stroke="#D9E1E1" />
+                  <PolarAngleAxis
+                    dataKey="aspect"
+                    tick={{ fontSize: 10, fill: BRAND.mutedText }}
+                  />
+                  <PolarRadiusAxis
+                    domain={[0, 100]}
+                    tick={{ fontSize: 9, fill: BRAND.mutedText }}
+                    tickCount={4}
+                  />
+                  <Radar
+                    name="Cumplimiento"
+                    dataKey="value"
+                    stroke={BRAND.teal}
+                    fill={BRAND.teal}
+                    fillOpacity={0.28}
+                  />
+                  <Tooltip formatter={(value: number) => `${value}%`} />
+                </RadarChart>
+              </ResponsiveContainer>
+            </div>
+          ) : (
+            <p className="py-8 text-center text-sm text-muted-foreground">
+              Sin desglose disponible.
+            </p>
+          )}
+
+          {processList.length > 0 && (
+            <div className="mt-4 border-t border-border/70 pt-4">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <p className="text-xs font-bold uppercase tracking-[0.1em] text-muted-foreground">
+                  Procesos
+                </p>
+                <Link
+                  to="/processes"
+                  className="shrink-0 whitespace-nowrap text-xs font-semibold text-colmayor-teal-700 hover:underline"
+                >
+                  Ver mapa →
+                </Link>
+              </div>
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="rounded-lg border border-error/20 bg-error/5 px-2 py-2">
+                  <p className="text-lg font-bold leading-none text-error">{processCriticality.alta}</p>
+                  <p className="mt-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    Alta
+                  </p>
+                </div>
+                <div className="rounded-lg border border-warning/20 bg-warning/5 px-2 py-2">
+                  <p className="text-lg font-bold leading-none text-warning">{processCriticality.media}</p>
+                  <p className="mt-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    Media
+                  </p>
+                </div>
+                <div className="rounded-lg border border-colmayor-teal-200 bg-colmayor-teal-50 px-2 py-2">
+                  <p className="text-lg font-bold leading-none text-colmayor-teal-800">
+                    {processCriticality.baja}
+                  </p>
+                  <p className="mt-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    Baja
+                  </p>
+                </div>
+              </div>
+            </div>
           )}
         </section>
       </div>

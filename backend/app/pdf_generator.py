@@ -2,8 +2,77 @@ from fpdf import FPDF
 from datetime import datetime
 import base64
 import io
+import unicodedata
 import urllib.parse
 import urllib.request
+
+from app.api.matrices import MATRIZ_PA, MATRIZ_PO
+
+
+PA_ASPECT_DISPLAY = {
+    "PLANEACIÓN": "Planeación",
+    "ORGANIZACIÓN": "Organización",
+    "DIRECCIÓN": "Dirección",
+    "CONTROL": "Control",
+}
+
+PO_ASPECT_DISPLAY = {
+    "LOGÍSTICA DE COMPRAS": "Logística de Compras",
+    "GESTIÓN DE PRODUCCIÓN": "Gestión de Producción",
+    "LOGÍSTICA EXTERNA": "Logística Externa",
+}
+
+
+def _action_plan_field(plan, *keys):
+    """Return the first non-empty value for the given action-plan field keys."""
+    for key in keys:
+        value = plan.get(key)
+        if value is not None and value != "":
+            return value
+    return ""
+
+
+def _normalize_aspect_key(value):
+    """Normalize an aspect key (case/accent-insensitive) for tolerant matching."""
+    text = unicodedata.normalize("NFKD", str(value or ""))
+    stripped = "".join(ch for ch in text if not unicodedata.combining(ch))
+    return " ".join(stripped.upper().split())
+
+
+def _lookup_aspect_evals(evals, aspect):
+    """Find evaluation answers for an aspect, tolerating legacy unaccented keys."""
+    if not isinstance(evals, dict):
+        return {}
+    if aspect in evals:
+        return evals.get(aspect) or {}
+    target = _normalize_aspect_key(aspect)
+    for key, value in evals.items():
+        if _normalize_aspect_key(key) == target:
+            return value or {}
+    return {}
+
+
+def _compute_breakdown_from_matrix(evals, matriz, display):
+    breakdown = {}
+    for aspect, categories in matriz.items():
+        aspect_evals = _lookup_aspect_evals(evals, aspect)
+        ratings = []
+        if isinstance(aspect_evals, dict):
+            for questions in categories.values():
+                for q in questions:
+                    qid = q.get("id")
+                    if qid in aspect_evals and isinstance(aspect_evals[qid], (int, float)):
+                        ratings.append(aspect_evals[qid])
+            if not ratings:
+                # Legacy/short-form question keys that do not match matrix ids
+                # still produce a meaningful average instead of a hard 0%.
+                ratings = [
+                    value for value in aspect_evals.values()
+                    if isinstance(value, (int, float))
+                ]
+        pct = ((sum(ratings) / len(ratings)) / 5 * 100) if ratings else 0
+        breakdown[display.get(aspect, aspect)] = pct
+    return breakdown
 
 
 def crear_pdf_auditoria(nombre_est, fecha, resultados, evals_pa, evals_po,
@@ -122,7 +191,7 @@ def crear_pdf_auditoria(nombre_est, fecha, resultados, evals_pa, evals_po,
     pdf.cell(0, 10, "DETALLE PROCESO ADMINISTRATIVO (PA)", ln=True, fill=True)
     pdf.ln(3)
 
-    pa_breakdown = _compute_pa_breakdown(evals_pa)
+    pa_breakdown = _compute_pa_breakdown(evals_pa, matriz_pa)
     _draw_breakdown_table(pdf, pa_breakdown, is_pa=True)
     pdf.ln(5)
 
@@ -131,7 +200,7 @@ def crear_pdf_auditoria(nombre_est, fecha, resultados, evals_pa, evals_po,
     pdf.cell(0, 10, "DETALLE PROCESO OPERATIVO (PO)", ln=True, fill=True)
     pdf.ln(3)
 
-    po_breakdown = _compute_po_breakdown(evals_po)
+    po_breakdown = _compute_po_breakdown(evals_po, matriz_po)
     _draw_breakdown_table(pdf, po_breakdown, is_pa=False)
 
     # === PAGE 2: Recommendations ===
@@ -191,10 +260,11 @@ def crear_pdf_auditoria(nombre_est, fecha, resultados, evals_pa, evals_po,
             pdf.set_font("Helvetica", "", 10)
 
             if isinstance(plan, dict):
-                title = plan.get("title", plan.get("titulo", ""))
-                description = plan.get("description", plan.get("descripcion", ""))
-                responsible = plan.get("responsible", plan.get("responsable", ""))
-                deadline = plan.get("deadline", plan.get("fecha_limite", ""))
+                title = _action_plan_field(plan, "element", "title", "titulo")
+                description = _action_plan_field(plan, "action", "description", "descripcion")
+                responsible = _action_plan_field(plan, "responsible", "responsable")
+                deadline = _action_plan_field(plan, "due_date", "deadline", "fecha_limite")
+                status = _action_plan_field(plan, "status")
 
                 if title:
                     pdf.set_font("Helvetica", "B", 10)
@@ -206,6 +276,8 @@ def crear_pdf_auditoria(nombre_est, fecha, resultados, evals_pa, evals_po,
                     pdf.cell(0, 5, f"Responsable: {responsible}", ln=True)
                 if deadline:
                     pdf.cell(0, 5, f"Fecha Limite: {deadline}", ln=True)
+                if status:
+                    pdf.cell(0, 5, f"Estado: {status}", ln=True)
             else:
                 pdf.multi_cell(0, 5, str(plan))
 
@@ -268,90 +340,16 @@ def _draw_breakdown_table(pdf, breakdown, is_pa=True):
         pdf.set_text_color(0, 0, 0)
 
 
-def _compute_pa_breakdown(evals_pa):
-    """Compute PA breakdown percentages from evaluation data"""
-    # Aspect weights for PA
-    pesos_pa = {
-        "PLANEACION": {"Analisis del contexto": 53.75, "Existencia de un plan estrategico": 46.25},
-        "ORGANIZACION": {"Existencia de una estructura organizativa": 11.25, "Departamentalizacion": 35.0, "Procesos documentados": 33.75, "Ciclo PHVA": 20.0},
-        "DIRECCION": {"Liderazgo organizacional": 35.0, "Canales de comunicacion efectivos": 30.0, "Cultura organizacional": 35.0},
-        "CONTROL": {"Sistemas de control": 45.0, "Auditorias internas": 25.0, "Acciones correctivas y preventivas": 30.0}
-    }
-
-    # Aspect order for display
-    aspect_order = ["PLANEACION", "ORGANIZACION", "DIRECCION", "CONTROL"]
-    aspect_display = {"PLANEACION": "Planificacion", "ORGANIZACION": "Organizacion", "DIRECCION": "Direccion", "CONTROL": "Control"}
-
-    breakdown = {}
-    for aspect in aspect_order:
-        aspect_key = aspect
-        aspect_questions = evals_pa.get(aspect_key, evals_pa.get(aspect, {}))
-
-        if not aspect_questions:
-            breakdown[aspect_display.get(aspect, aspect)] = 0
-            continue
-
-        # Calculate weighted average for this aspect
-        weights = pesos_pa.get(aspect, {})
-        total_weight = 0
-        weighted_sum = 0
-
-        for q_id, rating in aspect_questions.items():
-            # Find element name from question ID
-            element = _element_from_question_id(q_id, aspect)
-            weight = weights.get(element, 1)  # Default weight if not found
-            total_weight += weight
-            weighted_sum += rating * weight
-
-        if total_weight > 0:
-            avg_rating = weighted_sum / total_weight
-            pct = (avg_rating / 5) * 100
-        else:
-            pct = 0
-
-        breakdown[aspect_display.get(aspect, aspect)] = pct
-
-    return breakdown
+def _compute_pa_breakdown(evals_pa, matriz=None):
+    """Compute PA breakdown percentages using the real accented matrix keys."""
+    matriz_pa = matriz if matriz else MATRIZ_PA
+    return _compute_breakdown_from_matrix(evals_pa, matriz_pa, PA_ASPECT_DISPLAY)
 
 
-def _compute_po_breakdown(evals_po):
-    """Compute PO breakdown percentages from evaluation data"""
-    pesos_po = {
-        "LOGISTICA DE COMPRAS": {"Logistica de entrada": 60.0, "Gestion de inventarios": 40.0},
-        "GESTION DE PRODUCCION": {"Equipos": 15.0, "Infraestructura": 15.0, "Distribucion de los procesos (flujo)": 10.0, "Planeacion de la produccion": 25.0, "Materia prima": 15.0, "Control de la produccion": 20.0},
-        "LOGISTICA EXTERNA": {"Distribucion": 100.0}
-    }
-
-    aspect_order = ["LOGISTICA DE COMPRAS", "GESTION DE PRODUCCION", "LOGISTICA EXTERNA"]
-    aspect_display = {"LOGISTICA DE COMPRAS": "Logistica de Compras", "GESTION DE PRODUCCION": "Gestion de Produccion", "LOGISTICA EXTERNA": "Logistica Externa"}
-
-    breakdown = {}
-    for aspect in aspect_order:
-        aspect_questions = evals_po.get(aspect, evals_po.get(aspect.upper(), {}))
-
-        if not aspect_questions:
-            breakdown[aspect_display.get(aspect, aspect)] = 0
-            continue
-
-        weights = pesos_po.get(aspect, {})
-        total_weight = 0
-        weighted_sum = 0
-
-        for q_id, rating in aspect_questions.items():
-            element = _element_from_question_id(q_id, aspect)
-            weight = weights.get(element, 1)
-            total_weight += weight
-            weighted_sum += rating * weight
-
-        if total_weight > 0:
-            avg_rating = weighted_sum / total_weight
-            pct = (avg_rating / 5) * 100
-        else:
-            pct = 0
-
-        breakdown[aspect_display.get(aspect, aspect)] = pct
-
-    return breakdown
+def _compute_po_breakdown(evals_po, matriz=None):
+    """Compute PO breakdown percentages using the real accented matrix keys."""
+    matriz_po = matriz if matriz else MATRIZ_PO
+    return _compute_breakdown_from_matrix(evals_po, matriz_po, PO_ASPECT_DISPLAY)
 
 
 def _element_from_question_id(q_id, aspect):

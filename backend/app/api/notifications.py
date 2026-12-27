@@ -79,12 +79,36 @@ async def send_test_email(
     user: dict = Depends(get_current_user)
 ):
     """
-    Send a test email to the specified address.
-    Useful for verifying email configuration.
+    Send a test email to the authenticated user's own address.
+    Admins may send to an arbitrary test address.
     """
+    target_email = (request.email or "").strip()
+    own_email = (user.get("email") or "").strip()
+    if not target_email or target_email.lower() != own_email.lower():
+        is_admin = False
+        try:
+            profile_response = (
+                get_db()
+                .table("profiles")
+                .select("role")
+                .eq("id", user.get("id"))
+                .execute()
+            )
+            if profile_response.data:
+                is_admin = profile_response.data[0].get("role") == "admin"
+            else:
+                is_admin = user.get("role") == "admin"
+        except Exception:
+            is_admin = user.get("role") == "admin"
+        if not is_admin:
+            raise HTTPException(
+                status_code=403,
+                detail="Test emails can only be sent to your own address",
+            )
+
     try:
         result = resend_client.send_welcome_email(
-            request.email,
+            target_email,
             "Test User",
             get_settings().establishment_name
         )
@@ -92,7 +116,7 @@ async def send_test_email(
         if result.get("success"):
             return {
                 "success": True,
-                "message": f"Test email sent to {request.email}",
+                "message": f"Test email sent to {target_email}",
                 "message_id": result.get("message_id")
             }
         else:

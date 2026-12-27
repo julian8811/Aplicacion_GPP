@@ -711,3 +711,382 @@ def test_backup_requires_admin_profile_role(api_client, seed_db, fake_db):
     response = api_client.get("/api/export/backup")
     assert response.status_code == 200
     assert response.headers["content-type"] == "application/zip"
+
+
+# ---------------------------------------------------------------------------
+# Logic hardening coverage (S3 + S4 backend)
+# ---------------------------------------------------------------------------
+
+import asyncio
+from datetime import datetime, timedelta
+
+from app.api.matrices import MATRIZ_PA, MATRIZ_PO
+from app.pdf_generator import crear_pdf_auditoria, _compute_pa_breakdown
+import app.api.drafts as drafts_module
+
+
+def _pdf_text(pdf_bytes):
+    import re
+    import zlib
+
+    chunks = []
+    for match in re.finditer(rb"stream\r?\n(.*?)\r?\nendstream", pdf_bytes, re.S):
+        try:
+            chunks.append(zlib.decompress(match.group(1)).decode("latin-1"))
+        except Exception:
+            chunks.append(match.group(1).decode("latin-1", errors="ignore"))
+    return "\n".join(chunks)
+
+
+def _full_eval(matriz, rating):
+    result = {}
+    for aspect, categories in matriz.items():
+        result[aspect] = {}
+        for questions in categories.values():
+            for q in questions:
+                result[aspect][q["id"]] = rating
+    return result
+
+
+def test_pdf_breakdown_uses_accented_aspect_keys():
+    pa_evals = _full_eval(MATRIZ_PA, 4)
+    po_evals = _full_eval(MATRIZ_PO, 5)
+
+    pa_breakdown = _compute_pa_breakdown(pa_evals)
+    assert pa_breakdown
+    assert all(value > 0 for value in pa_breakdown.values())
+    assert pa_breakdown.get("Planeación") == pytest.approx(80.0)
+    assert pa_breakdown.get("Organización") == pytest.approx(80.0)
+    assert pa_breakdown.get("Dirección") == pytest.approx(80.0)
+    assert pa_breakdown.get("Control") == pytest.approx(80.0)
+
+    pdf_bytes = crear_pdf_auditoria(
+        nombre_est="Establecimiento Demo",
+        fecha="2026-05-01",
+        resultados={"general": {"porcentaje": 85}, "pa": {"porcentaje": 80}, "po": {"porcentaje": 100}},
+        evals_pa=pa_evals,
+        evals_po=po_evals,
+        matriz_pa=MATRIZ_PA,
+        matriz_po=MATRIZ_PO,
+    )
+    text = _pdf_text(pdf_bytes)
+    for label in ("Planeación", "Organización", "Dirección", "Control", "Logística de Compras", "Gestión de Producción", "Logística Externa"):
+        assert label in text
+    assert "80.0%" in text
+    assert "100.0%" in text
+
+
+def test_pdf_endpoint_passes_real_matrices(api_client, seed_db, monkeypatch):
+    captured = {}
+    monkeypatch.setattr(
+        pdf_module,
+        "crear_pdf_auditoria",
+        lambda **kwargs: captured.update(kwargs) or b"%PDF-1.4",
+    )
+    response = api_client.get("/api/pdf/ev-own")
+    assert response.status_code == 200
+    assert captured["matriz_pa"]
+    assert captured["matriz_po"]
+    assert "PLANEACIÓN" in captured["matriz_pa"]
+
+
+def test_pdf_action_plan_uses_ui_field_names():
+    pdf_bytes = crear_pdf_auditoria(
+        nombre_est="Establecimiento Demo",
+        fecha="2026-05-01",
+        resultados={"general": {"porcentaje": 50}, "pa": {"porcentaje": 50}, "po": {"porcentaje": 50}},
+        evals_pa={},
+        evals_po={},
+        action_plans=[
+            {
+                "element": "Elemento Alfa",
+                "action": "Revisar inventarios",
+                "responsible": "Maria",
+                "due_date": "2026-06-01",
+                "status": "pendiente",
+            }
+        ],
+    )
+    text = _pdf_text(pdf_bytes)
+    assert "Elemento Alfa" in text
+    assert "Revisar inventarios" in text
+    assert "Maria" in text
+    assert "2026-06-01" in text
+
+
+def test_excel_action_plan_uses_ui_field_names(api_client, seed_db):
+    import io
+
+    from openpyxl import load_workbook
+
+    seed_db.tables["action_plans"].append(
+        {
+            "id": "ap-ui",
+            "owner_id": "user-a",
+            "evaluation_id": "ev-own",
+            "element": "Elemento UI",
+            "action": "Accion UI",
+            "responsible": "Carlos",
+            "due_date": "2026-07-15",
+            "status": "pendiente",
+        }
+    )
+    response = api_client.get("/api/export/excel/ev-own")
+    assert response.status_code == 200
+    wb = load_workbook(io.BytesIO(response.content))
+    ws = wb["Planes de Acción"]
+    values = [cell.value for row in ws.iter_rows() for cell in row if cell.value is not None]
+    assert "Accion UI" in values
+    assert "Elemento UI" in values
+    assert "Carlos" in values
+    assert "2026-07-15" in values
+
+
+def test_action_plan_overdue_and_due_this_week_exclude_completada(api_client, seed_db):
+    now = datetime.now()
+    in_two_days = (now + timedelta(days=2)).isoformat()
+    seed_db.tables["action_plans"] = [
+        {"id": "ap-past-open", "owner_id": "user-a", "status": "pendiente", "due_date": "2020-01-01"},
+        {"id": "ap-past-done", "owner_id": "user-a", "status": "completada", "due_date": "2020-01-01"},
+        {"id": "ap-week-open", "owner_id": "user-a", "status": "en_progreso", "due_date": in_two_days},
+        {"id": "ap-week-done", "owner_id": "user-a", "status": "completada", "due_date": in_two_days},
+    ]
+    overdue = api_client.get("/api/action-plans", params={"overdue": "true"})
+    assert overdue.status_code == 200
+    assert {p["id"] for p in overdue.json()} == {"ap-past-open"}
+    due_week = api_client.get("/api/action-plans", params={"due_this_week": "true"})
+    assert due_week.status_code == 200
+    assert {p["id"] for p in due_week.json()} == {"ap-week-open"}
+
+
+def test_action_plan_update_allows_clearing_nullable_fields(api_client, seed_db, fake_db):
+    fake_db.tables["action_plans"].append(
+        {
+            "id": "ap-clear",
+            "owner_id": "user-a",
+            "status": "pendiente",
+            "due_date": "2026-08-01",
+            "responsible": "Ana",
+        }
+    )
+    response = api_client.put(
+        "/api/action-plans/ap-clear",
+        json={"due_date": None, "responsible": None},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body.get("due_date") is None
+    assert body.get("responsible") is None
+    stored = [r for r in fake_db.tables["action_plans"] if r["id"] == "ap-clear"][0]
+    assert stored["due_date"] is None
+    assert stored["responsible"] is None
+
+
+def test_action_plan_create_reminder_respects_preferences_and_status(
+    api_client, seed_db, fake_db, monkeypatch
+):
+    sent = []
+
+    def fake_send(email, plans):
+        sent.append((email, plans))
+        return {"success": True, "message_id": "msg"}
+
+    monkeypatch.setattr(resend_singleton, "send_action_plan_reminder", fake_send, raising=False)
+
+    # Allowed: due date exists, status not completed, preference true.
+    resp = api_client.post(
+        "/api/action-plans",
+        json={"title": "Plan con fecha", "action": "Hacer", "due_date": "2026-09-01"},
+    )
+    assert resp.status_code == 200
+    assert len(sent) == 1
+
+    # Preference false suppresses reminder.
+    fake_db.tables["profiles"][0]["notification_preferences"] = {"action_plan_reminders": False}
+    resp = api_client.post(
+        "/api/action-plans",
+        json={"title": "Plan preferencia off", "action": "Hacer", "due_date": "2026-09-01"},
+    )
+    assert resp.status_code == 200
+    assert len(sent) == 1
+
+    # Completed status suppresses reminder even when due date exists.
+    fake_db.tables["profiles"][0]["notification_preferences"] = {"action_plan_reminders": True}
+    resp = api_client.post(
+        "/api/action-plans",
+        json={"title": "Plan completado", "action": "Hacer", "due_date": "2026-09-01", "status": "completada"},
+    )
+    assert resp.status_code == 200
+    assert len(sent) == 1
+
+    # No due date -> no reminder.
+    resp = api_client.post("/api/action-plans", json={"title": "Plan sin fecha", "action": "Hacer"})
+    assert resp.status_code == 200
+    assert len(sent) == 1
+
+
+def test_action_plan_update_reminder_respects_preferences_and_status(
+    api_client, seed_db, fake_db, monkeypatch
+):
+    sent = []
+
+    def fake_send(email, plans):
+        sent.append((email, plans))
+        return {"success": True, "message_id": "msg"}
+
+    monkeypatch.setattr(resend_singleton, "send_action_plan_reminder", fake_send, raising=False)
+    fake_db.tables["action_plans"].append(
+        {
+            "id": "ap-upd",
+            "owner_id": "user-a",
+            "title": "Plan",
+            "status": "pendiente",
+            "due_date": "2026-09-05",
+        }
+    )
+    resp = api_client.put("/api/action-plans/ap-upd", json={"title": "Plan actualizado"})
+    assert resp.status_code == 200
+    assert len(sent) == 1
+
+    fake_db.tables["profiles"][0]["notification_preferences"] = {"action_plan_reminders": False}
+    resp = api_client.put("/api/action-plans/ap-upd", json={"responsible": "Luis"})
+    assert resp.status_code == 200
+    assert len(sent) == 1
+
+    fake_db.tables["profiles"][0]["notification_preferences"] = {"action_plan_reminders": True}
+    resp = api_client.put("/api/action-plans/ap-upd", json={"status": "completada"})
+    assert resp.status_code == 200
+    assert len(sent) == 1
+
+    # Updating a completed plan must not send reminders either.
+    resp = api_client.put("/api/action-plans/ap-upd", json={"due_date": "2026-10-01"})
+    assert resp.status_code == 200
+    assert len(sent) == 1
+
+
+def test_create_evaluation_defaults_establishment_name_from_profile(api_client, seed_db):
+    response = api_client.post(
+        "/api/evaluations",
+        json={"general_pct": 70, "pa_pct": 70, "po_pct": 70},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["establishment_name"] == PROFILE["establishment_name"]
+    assert body["owner_id"] == OWNER["id"]
+    stored = [r for r in seed_db.tables["evaluations"] if r["id"] == body["id"]][0]
+    assert stored["establishment_name"] == PROFILE["establishment_name"]
+
+
+def test_drafts_are_isolated_per_user_and_sanitized(api_client, fake_db, tmp_path, monkeypatch):
+    from fastapi import HTTPException
+
+    drafts_root = tmp_path / "drafts"
+    monkeypatch.setattr(drafts_module, "DRAFTS_DIR", str(drafts_root), raising=False)
+
+    # Legacy shared root file must never be listed for a user.
+    drafts_root.mkdir(parents=True, exist_ok=True)
+    (drafts_root / "legacy.json").write_text('{"legacy": true}', encoding="utf-8")
+
+    save_a = api_client.post("/api/drafts", json={"pa_values": {"A": {}, "Q": {"x": 1}}})
+    assert save_a.status_code == 200
+    body_a = save_a.json()
+    assert body_a["filename"]
+    assert "path" not in body_a
+
+    # Second user gets their own directory and cannot see/load user-a's draft.
+    app.dependency_overrides[get_current_user] = lambda: {
+        "id": "user-b",
+        "email": "b@example.com",
+        "role": "owner",
+    }
+    try:
+        save_b = api_client.post("/api/drafts", json={"pa_values": {"B": {}}})
+        assert save_b.status_code == 200
+        filename_b = save_b.json()["filename"]
+
+        list_b = api_client.get("/api/drafts")
+        assert list_b.status_code == 200
+        assert {f["filename"] for f in list_b.json()} == {filename_b}
+
+        assert api_client.get(f"/api/drafts/{body_a['filename']}").status_code == 404
+    finally:
+        app.dependency_overrides[get_current_user] = lambda: dict(OWNER)
+
+    list_a = api_client.get("/api/drafts")
+    assert list_a.status_code == 200
+    assert {f["filename"] for f in list_a.json()} == {body_a["filename"]}
+    assert api_client.get(f"/api/drafts/{body_a['filename']}").status_code == 200
+    assert api_client.get(f"/api/drafts/{filename_b}").status_code == 404
+
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(drafts_module.load_draft("../legacy.json", user=dict(OWNER)))
+    assert exc.value.status_code == 400
+
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(drafts_module.load_draft("nested/legacy.json", user=dict(OWNER)))
+    assert exc.value.status_code == 400
+
+
+def test_notifications_test_email_recipient_rules(api_client, seed_db, fake_db, monkeypatch):
+    sent = []
+
+    def fake_welcome(email, name, establishment_name="GPP"):
+        sent.append(email)
+        return {"success": True, "message_id": "msg"}
+
+    monkeypatch.setattr(resend_singleton, "send_welcome_email", fake_welcome, raising=False)
+
+    own = api_client.post("/api/notifications/test", json={"email": OWNER["email"]})
+    assert own.status_code == 200
+    assert sent == [OWNER["email"]]
+
+    foreign = api_client.post("/api/notifications/test", json={"email": "other@example.com"})
+    assert foreign.status_code == 403
+    assert sent == [OWNER["email"]]
+
+    fake_db.tables["profiles"][0]["role"] = "admin"
+    admin_foreign = api_client.post("/api/notifications/test", json={"email": "other@example.com"})
+    assert admin_foreign.status_code == 200
+    assert sent == [OWNER["email"], "other@example.com"]
+
+
+def test_comparison_delta_pct_is_null_when_base_is_zero(api_client, seed_db, fake_db):
+    fake_db.tables["evaluations"].append(
+        {
+            "id": "ev-high",
+            "owner_id": "user-a",
+            "establishment_name": "Mi Restaurante",
+            "fecha": "2026-06-01",
+            "general_pct": 100.0,
+            "pa_pct": 100.0,
+            "po_pct": 100.0,
+            "evaluaciones_pa": _full_eval(MATRIZ_PA, 5),
+            "evaluaciones_po": _full_eval(MATRIZ_PO, 5),
+        }
+    )
+
+    fake_db.tables["evaluations"].append(
+        {
+            "id": "ev-zero",
+            "owner_id": "user-a",
+            "establishment_name": "Mi Restaurante",
+            "fecha": "2026-03-01",
+            "general_pct": 0.0,
+            "pa_pct": 0.0,
+            "po_pct": 0.0,
+            "evaluaciones_pa": {},
+            "evaluaciones_po": {},
+        }
+    )
+
+    zero_base = api_client.get("/api/comparison/ev-zero/ev-own")
+    assert zero_base.status_code == 200
+    entry = [p for p in zero_base.json()["pa_comparison"] if p["aspect"] == "PLANEACIÓN"][0]
+    assert entry["eval_a_value"] == 0.0
+    assert entry["delta_pct"] is None
+
+    computed = api_client.get("/api/comparison/ev-own/ev-high")
+    assert computed.status_code == 200
+    entry2 = [p for p in computed.json()["pa_comparison"] if p["aspect"] == "PLANEACIÓN"][0]
+    assert entry2["eval_a_value"] == pytest.approx(80.0)
+    assert entry2["delta_pct"] == pytest.approx(25.0)

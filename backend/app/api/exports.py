@@ -479,11 +479,16 @@ async def export_evaluation_to_excel(evaluation_id: str, user: dict = Depends(ge
     row = 3
     if action_plans:
         for plan in action_plans:
-            ws6.cell(row=row, column=1, value=plan.get("action", ""))
+            element = plan.get("element") or plan.get("title") or plan.get("titulo") or ""
+            action = plan.get("action") or plan.get("description") or plan.get("descripcion") or ""
+            responsible = plan.get("responsible") or plan.get("responsable") or ""
+            due_date = plan.get("due_date") or plan.get("deadline") or plan.get("fecha_limite") or ""
+            description = plan.get("description") or plan.get("element") or plan.get("action") or ""
+            ws6.cell(row=row, column=1, value=action or element)
             ws6.cell(row=row, column=2, value=plan.get("status", ""))
-            ws6.cell(row=row, column=3, value=plan.get("responsible", ""))
-            ws6.cell(row=row, column=4, value=plan.get("due_date", ""))
-            ws6.cell(row=row, column=5, value=plan.get("description", ""))
+            ws6.cell(row=row, column=3, value=responsible)
+            ws6.cell(row=row, column=4, value=due_date)
+            ws6.cell(row=row, column=5, value=description)
             row += 1
     else:
         ws6.cell(row=3, column=1, value="No hay planes de acción registrados")

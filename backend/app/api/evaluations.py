@@ -122,6 +122,19 @@ async def list_evaluations(user: dict = Depends(get_current_user)):
 async def create_evaluation(data: EvaluationCreate, user: dict = Depends(get_current_user)):
     """Create a new evaluation"""
     supabase = get_db()
+    establishment_name = data.establishment_name
+    if not establishment_name:
+        try:
+            profile_response = (
+                supabase.table("profiles")
+                .select("establishment_name")
+                .eq("id", user["id"])
+                .execute()
+            )
+            if profile_response.data:
+                establishment_name = profile_response.data[0].get("establishment_name") or None
+        except Exception:
+            establishment_name = None
     evaluation_data = {
         "general_pct": data.general_pct,
         "pa_pct": data.pa_pct,
@@ -129,7 +142,7 @@ async def create_evaluation(data: EvaluationCreate, user: dict = Depends(get_cur
         "evaluaciones_pa": data.evaluaciones_pa,
         "evaluaciones_po": data.evaluaciones_po,
         "owner_id": user["id"],
-        "establishment_name": data.establishment_name,
+        "establishment_name": establishment_name,
     }
     response = supabase.table("evaluations").insert(evaluation_data).execute()
     return response.data[0] if response.data else None

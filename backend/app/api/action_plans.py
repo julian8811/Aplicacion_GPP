@@ -7,6 +7,54 @@ from datetime import datetime, timedelta
 
 router = APIRouter(prefix="/action-plans", tags=["action-plans"])
 
+COMPLETED_STATUSES = {"completada", "completado", "completed", "done"}
+
+
+def _is_completed(status) -> bool:
+    return str(status or "").strip().lower() in COMPLETED_STATUSES
+
+
+def _action_plan_reminders_enabled(supabase, user_id) -> bool:
+    """Read the user's notification preference, defaulting to enabled."""
+    try:
+        response = (
+            supabase.table("profiles")
+            .select("notification_preferences")
+            .eq("id", user_id)
+            .execute()
+        )
+        if response.data:
+            prefs = response.data[0].get("notification_preferences")
+            if isinstance(prefs, dict) and "action_plan_reminders" in prefs:
+                return bool(prefs.get("action_plan_reminders"))
+    except Exception:
+        pass
+    return True
+
+
+def _should_send_reminder(supabase, user, plan) -> bool:
+    if not plan or not plan.get("due_date"):
+        return False
+    if _is_completed(plan.get("status")):
+        return False
+    return _action_plan_reminders_enabled(supabase, user.get("id"))
+
+
+def _send_action_plan_reminder(user, plan):
+    try:
+        from app.email import resend_client
+        resend_client.send_action_plan_reminder(
+            user["email"],
+            [{
+                "title": plan.get("title") or plan.get("element") or "Sin título",
+                "due_date": plan.get("due_date"),
+                "status": "pending",
+            }],
+        )
+    except Exception as e:
+        import logging
+        logging.getLogger(__name__).warning(f"Failed to send action plan reminder: {e}")
+
 
 class ActionPlanCreate(BaseModel):
     evaluation_id: Optional[str] = None
@@ -61,16 +109,17 @@ async def list_action_plans(
         plans = [
             p for p in plans
             if p.get("due_date") and p["due_date"] < now
-            and p.get("status", "").lower() not in ("completado", "completed", "done")
+            and not _is_completed(p.get("status"))
         ]
 
-    # Filter due this week
+    # Filter due this week (non-completed only)
     if due_this_week:
         now = datetime.now()
         week_end = now + timedelta(days=7)
         plans = [
             p for p in plans
             if p.get("due_date")
+            and not _is_completed(p.get("status"))
             and p["due_date"] >= now.isoformat()
             and p["due_date"] <= week_end.isoformat()
         ]
@@ -101,22 +150,9 @@ async def create_action_plan(data: ActionPlanCreate, user: dict = Depends(get_cu
     response = supabase.table("action_plans").insert(plan_data).execute()
     new_plan = response.data[0] if response.data else None
 
-    # Trigger reminder email if due_date is set
-    if new_plan and new_plan.get("due_date"):
-        try:
-            from app.email import resend_client
-            resend_client.send_action_plan_reminder(
-                user["email"],
-                [{
-                    "title": new_plan.get("title", "Sin título"),
-                    "due_date": new_plan.get("due_date"),
-                    "status": "pending"
-                }]
-            )
-        except Exception as e:
-            # Log error but don't fail the request
-            import logging
-            logging.getLogger(__name__).warning(f"Failed to send action plan reminder: {e}")
+    # Trigger reminder email only when due, open and enabled by the user
+    if _should_send_reminder(supabase, user, new_plan):
+        _send_action_plan_reminder(user, new_plan)
 
     return new_plan
 
@@ -135,7 +171,8 @@ async def update_action_plan(
     if not response.data:
         raise HTTPException(status_code=404, detail="Action plan not found")
 
-    update_data = {k: v for k, v in data.model_dump().items() if v is not None}
+    # Preserve explicitly supplied nulls so nullable fields can be cleared
+    update_data = data.model_dump(exclude_unset=True)
     if "evaluation_id" in update_data and update_data["evaluation_id"]:
         evaluation_response = (
             supabase.table("evaluations")
@@ -155,21 +192,9 @@ async def update_action_plan(
     )
     updated_plan = updated.data[0] if updated.data else None
 
-    # Trigger reminder email if due_date was set or updated
-    if updated_plan and updated_plan.get("due_date"):
-        try:
-            from app.email import resend_client
-            resend_client.send_action_plan_reminder(
-                user["email"],
-                [{
-                    "title": updated_plan.get("title", "Sin título"),
-                    "due_date": updated_plan.get("due_date"),
-                    "status": "pending"
-                }]
-            )
-        except Exception as e:
-            import logging
-            logging.getLogger(__name__).warning(f"Failed to send action plan reminder: {e}")
+    # Trigger reminder email only when due, open and enabled by the user
+    if _should_send_reminder(supabase, user, updated_plan):
+        _send_action_plan_reminder(user, updated_plan)
 
     return updated_plan
 

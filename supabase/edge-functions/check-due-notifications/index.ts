@@ -9,6 +9,7 @@ const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY") || ""
 
 interface DueNotification {
   user_id: string
+  plan_ids: string[]
   plans: Array<{
     title: string
     due_date: string
@@ -64,19 +65,25 @@ function calculateNextDue(currentDue: string, frequency: string): string {
   return date.toISOString()
 }
 
+const COMPLETED_STATUSES = new Set(["completada", "completado", "completed", "done"])
+
+function isCompletedStatus(status: unknown): boolean {
+  return COMPLETED_STATUSES.has(String(status || "").trim().toLowerCase())
+}
+
 async function queryDueNotifications(supabase: any): Promise<DueNotification[]> {
   const now = new Date()
   const sevenDaysFromNow = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000)
 
   // Query action plans that:
-  // 1. Have a due_date within the next 7 days
+  // 1. Have a due_date (overdue or due within the next 7 days)
   // 2. Haven't had a reminder sent yet
+  // Completed plans are excluded below.
   const { data: plans, error } = await supabase
     .from("action_plans")
-    .select("id, owner_id, title, due_date, reminder_sent")
+    .select("id, owner_id, element, action, title, description, due_date, status, reminder_sent")
     .not("due_date", "is", null)
     .eq("reminder_sent", false)
-    .gte("due_date", now.toISOString())
     .lte("due_date", sevenDaysFromNow.toISOString())
 
   if (error) {
@@ -93,15 +100,51 @@ async function queryDueNotifications(supabase: any): Promise<DueNotification[]> 
   const userNotifications = new Map<string, DueNotification>()
 
   for (const plan of plans) {
-    if (!userNotifications.has(plan.owner_id)) {
-      userNotifications.set(plan.owner_id, { user_id: plan.owner_id, plans: [] })
+    if (isCompletedStatus(plan.status)) continue
+    const dueDate = new Date(plan.due_date)
+    if (Number.isNaN(dueDate.getTime()) || dueDate.getTime() > sevenDaysFromNow.getTime()) continue
+    const userId = plan.owner_id || plan.created_by
+    if (!userId) continue
+
+    if (!userNotifications.has(userId)) {
+      userNotifications.set(userId, { user_id: userId, plan_ids: [], plans: [] })
     }
 
-    userNotifications.get(plan.owner_id)!.plans.push({
-      title: plan.title,
+    const notification = userNotifications.get(userId)!
+    notification.plan_ids.push(plan.id)
+    notification.plans.push({
+      title: plan.element || plan.action || plan.title || plan.description || "Sin título",
       due_date: formatDate(plan.due_date),
       status: getPlanStatus(plan.due_date),
     })
+  }
+
+  // Respect notification_preferences.action_plan_reminders === false
+  const userIds = Array.from(userNotifications.keys())
+  if (userIds.length > 0) {
+    try {
+      const { data: profiles, error: profileError } = await supabase
+        .from("profiles")
+        .select("id, notification_preferences")
+        .in("id", userIds)
+
+      if (profileError) {
+        console.error("Error querying notification preferences:", profileError)
+      } else if (profiles) {
+        const prefByUser = new Map<string, any>()
+        for (const profile of profiles) {
+          prefByUser.set(profile.id, profile.notification_preferences)
+        }
+        for (const userId of userIds) {
+          const prefs = prefByUser.get(userId)
+          if (prefs && prefs.action_plan_reminders === false) {
+            userNotifications.delete(userId)
+          }
+        }
+      }
+    } catch (profileError) {
+      console.error("Error processing notification preferences:", profileError)
+    }
   }
 
   return Array.from(userNotifications.values())
@@ -167,7 +210,32 @@ async function triggerSendEmail(supabase: any, userId: string, plans: any[], typ
     body: JSON.stringify(payload),
   })
 
-  return response.json()
+  let body: any = null
+  try {
+    body = await response.json()
+  } catch (parseError) {
+    console.error("Failed to parse send-email response:", parseError)
+  }
+
+  if (!response.ok) {
+    return {
+      success: false,
+      error: body?.error || `send-email returned HTTP ${response.status}`,
+    }
+  }
+
+  return body || { success: false, error: "Empty response from send-email" }
+}
+
+function isAuthorizedCronRequest(req: Request): boolean {
+  const authHeader = req.headers.get("Authorization") || ""
+  if (!authHeader.startsWith("Bearer ")) return false
+  const token = authHeader.slice(7).trim()
+  if (!token) return false
+  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || ""
+  const cronSecret = Deno.env.get("CRON_SECRET") || ""
+  return (Boolean(serviceRoleKey) && token === serviceRoleKey) ||
+    (Boolean(cronSecret) && token === cronSecret)
 }
 
 async function markRemindersSent(supabase: any, planIds: string[]) {
@@ -208,6 +276,16 @@ serve(async (req) => {
     })
   }
 
+  if (!isAuthorizedCronRequest(req)) {
+    return new Response(JSON.stringify({
+      success: false,
+      error: "Unauthorized: cron or service-role credential required",
+    }), {
+      status: 403,
+      headers: { "Content-Type": "application/json" },
+    })
+  }
+
   try {
     console.log("Starting check-due-notifications cron job")
 
@@ -230,6 +308,7 @@ serve(async (req) => {
         const result = await triggerSendEmail(supabase, notification.user_id, notification.plans)
 
         if (result.success) {
+          await markRemindersSent(supabase, notification.plan_ids)
           planSuccessCount++
         } else {
           console.error(`Failed to send email to user ${notification.user_id}:`, result.error)

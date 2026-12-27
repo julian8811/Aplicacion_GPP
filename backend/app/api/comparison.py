@@ -65,14 +65,14 @@ async def compare_evaluations(eval_a_id: str, eval_b_id: str, user: dict = Depen
         val_a = pa_breakdown_a.get(aspect, 0)
         val_b = pa_breakdown_b.get(aspect, 0)
         delta = val_b - val_a
-        delta_pct = (delta / val_a * 100) if val_a > 0 else 0
+        delta_pct = round((delta / val_a * 100), 1) if val_a > 0 else None
         
         pa_comparison.append({
             "aspect": aspect,
             "eval_a_value": round(val_a, 1),
             "eval_b_value": round(val_b, 1),
             "delta": round(delta, 1),
-            "delta_pct": round(delta_pct, 1)
+            "delta_pct": delta_pct
         })
     
     # Build comparison data for PO aspects
@@ -81,14 +81,14 @@ async def compare_evaluations(eval_a_id: str, eval_b_id: str, user: dict = Depen
         val_a = po_breakdown_a.get(aspect, 0)
         val_b = po_breakdown_b.get(aspect, 0)
         delta = val_b - val_a
-        delta_pct = (delta / val_a * 100) if val_a > 0 else 0
+        delta_pct = round((delta / val_a * 100), 1) if val_a > 0 else None
         
         po_comparison.append({
             "aspect": aspect,
             "eval_a_value": round(val_a, 1),
             "eval_b_value": round(val_b, 1),
             "delta": round(delta, 1),
-            "delta_pct": round(delta_pct, 1)
+            "delta_pct": delta_pct
         })
     
     # Overall comparison

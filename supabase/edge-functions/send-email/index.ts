@@ -1,6 +1,6 @@
 // supabase/functions/send-email/index.ts
 // HTTP function to send emails via Resend API
-// Input: { type: "welcome" | "action_plan_reminder" | "weekly_summary", user_id: string, data?: object }
+// Input: { type: "welcome" | "action_plan_reminder" | "weekly_summary" | "schedule_reminder", user_id: string, data?: object }
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
@@ -9,18 +9,29 @@ const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY") || ""
 const RESEND_FROM_EMAIL = Deno.env.get("RESEND_FROM_EMAIL") || "onboarding@resend.dev"
 
 interface EmailRequest {
-  type: "welcome" | "action_plan_reminder" | "weekly_summary"
+  type: "welcome" | "action_plan_reminder" | "weekly_summary" | "schedule_reminder"
   user_id: string
   data?: {
     name?: string
     establishment_name?: string
-    action_plans?: Array<{ title: string; due_date: string; status: string }>
+    action_plans?: Array<{ title?: string; action?: string; element?: string; due_date: string; status?: string }>
+    schedule?: { name?: string; due_date?: string }
+    due_date?: string
     stats?: {
       evaluations_completed: number
       pending_action_plans: number
       overdue_action_plans: number
     }
   }
+}
+
+function escapeHtml(value: unknown): string {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;")
 }
 
 async function getUserEmail(supabase: any, userId: string): Promise<string | null> {
@@ -38,11 +49,13 @@ async function getUserEmail(supabase: any, userId: string): Promise<string | nul
 }
 
 function buildWelcomeEmail(data: EmailRequest["data"]): { subject: string; html: string } {
-  const name = data?.name || "Usuario"
-  const establishmentName = data?.establishment_name || "GPP"
+  const rawName = data?.name || "Usuario"
+  const rawEstablishmentName = data?.establishment_name || "GPP"
+  const name = escapeHtml(rawName)
+  const establishmentName = escapeHtml(rawEstablishmentName)
 
   return {
-    subject: `Bienvenido a ${establishmentName}`,
+    subject: `Bienvenido a ${rawEstablishmentName}`,
     html: `
       <!DOCTYPE html>
       <html>
@@ -96,13 +109,15 @@ function buildActionPlanReminderEmail(data: EmailRequest["data"]): { subject: st
 
   let plansTableRows = ""
   for (const plan of plans) {
-    const statusColor = plan.status === "overdue" ? "#dc3545" : plan.status === "pending" ? "#ffc107" : "#28a745"
+    const planStatus = String(plan.status || "pending")
+    const planTitle = plan.title || plan.action || plan.element || ""
+    const statusColor = planStatus === "overdue" ? "#dc3545" : planStatus === "pending" ? "#ffc107" : "#28a745"
     plansTableRows += `
       <tr>
-        <td style="padding: 12px; border-bottom: 1px solid #eee;">${plan.title}</td>
-        <td style="padding: 12px; border-bottom: 1px solid #eee;">${plan.due_date}</td>
+        <td style="padding: 12px; border-bottom: 1px solid #eee;">${escapeHtml(planTitle)}</td>
+        <td style="padding: 12px; border-bottom: 1px solid #eee;">${escapeHtml(plan.due_date)}</td>
         <td style="padding: 12px; border-bottom: 1px solid #eee;">
-          <span style="background: ${statusColor}; color: white; padding: 4px 8px; border-radius: 4px; font-size: 12px;">${plan.status.toUpperCase()}</span>
+          <span style="background: ${statusColor}; color: white; padding: 4px 8px; border-radius: 4px; font-size: 12px;">${escapeHtml(planStatus.toUpperCase())}</span>
         </td>
       </tr>
     `
@@ -157,6 +172,43 @@ function buildActionPlanReminderEmail(data: EmailRequest["data"]): { subject: st
   }
 }
 
+function buildScheduleReminderEmail(data: EmailRequest["data"]): { subject: string; html: string } {
+  const scheduleName = data?.schedule?.name || data?.name || "Evaluación programada"
+  const dueDate = data?.schedule?.due_date || data?.due_date || ""
+  const safeName = escapeHtml(scheduleName)
+  const safeDueDate = escapeHtml(dueDate)
+
+  return {
+    subject: `Recordatorio de evaluación programada: ${scheduleName}`,
+    html: `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="utf-8">
+        <style>
+          body { font-family: 'Segoe UI', Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; }
+          .header { background: linear-gradient(135deg, #172139 0%, #108181 100%); color: white; padding: 30px; border-radius: 8px 8px 0 0; text-align: center; }
+          .content { background: #f8f9fa; padding: 30px; border-radius: 0 0 8px 8px; }
+          .footer { text-align: center; color: #666; font-size: 12px; margin-top: 20px; }
+        </style>
+      </head>
+      <body>
+        <div class="header">
+          <h1>Evaluación programada próxima</h1>
+        </div>
+        <div class="content">
+          <p>Tu evaluación <strong>${safeName}</strong> está programada para el <strong>${safeDueDate}</strong>.</p>
+          <p>Ingresa a GPP para preparar y completar la evaluación.</p>
+        </div>
+        <div class="footer">
+          Este es un email automático. No respondas a este mensaje.
+        </div>
+      </body>
+      </html>
+    `,
+  }
+}
+
 function buildWeeklySummaryEmail(data: EmailRequest["data"]): { subject: string; html: string } {
   const stats = data?.stats || { evaluations_completed: 0, pending_action_plans: 0, overdue_action_plans: 0 }
 
@@ -187,15 +239,15 @@ function buildWeeklySummaryEmail(data: EmailRequest["data"]): { subject: string;
         <div class="content">
           <div class="stats">
             <div class="stat">
-              <div class="stat-number">${stats.evaluations_completed}</div>
+              <div class="stat-number">${escapeHtml(stats.evaluations_completed)}</div>
               <div class="stat-label">Evaluaciones completadas</div>
             </div>
             <div class="stat">
-              <div class="stat-number">${stats.pending_action_plans}</div>
+              <div class="stat-number">${escapeHtml(stats.pending_action_plans)}</div>
               <div class="stat-label">Planes pendientes</div>
             </div>
             <div class="stat">
-              <div class="stat-number" style="color: #dc3545;">${stats.overdue_action_plans}</div>
+              <div class="stat-number" style="color: #dc3545;">${escapeHtml(stats.overdue_action_plans)}</div>
               <div class="stat-label">Planes vencidos</div>
             </div>
           </div>
@@ -261,7 +313,7 @@ serve(async (req) => {
     })
   }
 
-  // Validate JWT token
+  // Validate authorization: either the service role (cron/server) or a user JWT
   const authHeader = req.headers.get("Authorization")
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
     return new Response(JSON.stringify({ error: "Missing or invalid authorization header" }), {
@@ -270,21 +322,26 @@ serve(async (req) => {
     })
   }
 
-  const token = authHeader.slice(7)
+  const token = authHeader.slice(7).trim()
+  const supabaseUrl = Deno.env.get("SUPABASE_URL")!
+  const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
+  const isServiceRoleCall = Boolean(supabaseServiceKey) && token === supabaseServiceKey
 
-  // Verify the JWT using Supabase
+  let callerUserId: string | null = null
+  let supabase: any
+
   try {
-    const supabaseUrl = Deno.env.get("SUPABASE_URL")!
-    const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
-    const supabase = createClient(supabaseUrl, supabaseServiceKey)
+    supabase = createClient(supabaseUrl, supabaseServiceKey)
 
-    const { data: { user }, error: authError } = await supabase.auth.getUser(token)
-
-    if (authError || !user) {
-      return new Response(JSON.stringify({ error: "Invalid or expired token" }), {
-        status: 403,
-        headers: { "Content-Type": "application/json" },
-      })
+    if (!isServiceRoleCall) {
+      const { data: { user }, error: authError } = await supabase.auth.getUser(token)
+      if (authError || !user) {
+        return new Response(JSON.stringify({ error: "Invalid or expired token" }), {
+          status: 403,
+          headers: { "Content-Type": "application/json" },
+        })
+      }
+      callerUserId = user.id
     }
   } catch (error) {
     return new Response(JSON.stringify({ error: "Token validation failed" }), {
@@ -294,16 +351,18 @@ serve(async (req) => {
   }
 
   try {
-    const supabaseUrl = Deno.env.get("SUPABASE_URL")!
-    const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
-
-    const supabase = createClient(supabaseUrl, supabaseServiceKey)
-
     const { type, user_id, data }: EmailRequest = await req.json()
 
     if (!type || !user_id) {
       return new Response(JSON.stringify({ error: "Missing required fields: type, user_id" }), {
         status: 400,
+        headers: { "Content-Type": "application/json" },
+      })
+    }
+
+    if (!isServiceRoleCall && callerUserId !== user_id) {
+      return new Response(JSON.stringify({ error: "Not authorized to send email for this user" }), {
+        status: 403,
         headers: { "Content-Type": "application/json" },
       })
     }
@@ -328,6 +387,9 @@ serve(async (req) => {
         break
       case "weekly_summary":
         emailContent = buildWeeklySummaryEmail(data)
+        break
+      case "schedule_reminder":
+        emailContent = buildScheduleReminderEmail(data)
         break
       default:
         return new Response(JSON.stringify({ error: `Unknown email type: ${type}` }), {

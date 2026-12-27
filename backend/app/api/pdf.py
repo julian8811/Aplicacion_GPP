@@ -1,6 +1,7 @@
 from fastapi import APIRouter, HTTPException, Depends
 from fastapi.responses import Response
 from app.config import get_settings
+from app.api.matrices import MATRIZ_PA, MATRIZ_PO
 from app.pdf_generator import crear_pdf_auditoria
 from app.core.dependencies import get_current_user
 from app.core.supabase import get_db
@@ -87,8 +88,8 @@ async def get_pdf(evaluation_id: str, user: dict = Depends(get_current_user)):
             resultados=resultados,
             evals_pa=evals_pa,
             evals_po=evals_po,
-            matriz_pa={},
-            matriz_po={},
+            matriz_pa=MATRIZ_PA,
+            matriz_po=MATRIZ_PO,
             recommendations=recommendations,
             action_plans=action_plans if action_plans else None,
             logo_url=profile.get("logo_url"),

@@ -31,6 +31,9 @@
   .pill.a { background: #E2E7F0; color: var(--navy); }
   .pill.b { background: #EAF6F6; color: var(--teal); }
   .pill.c { background: #F7F9E8; color: #566117; }
+  .pill.d { background: #F1F4F4; color: #172139; }
+  .pill.e { background: #D0ECEC; color: #0E5656; }
+  .pill.f { background: #E2E7F0; color: #2B3D5C; }
   .proposal { background: #fff; border: 1px solid var(--border); border-radius: 20px; padding: 26px; margin-top: 22px; box-shadow: 0 12px 30px -24px rgba(23,33,57,.25); }
   .proposal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
   .proposal h3 { margin: 0 0 6px; font-size: 22px; letter-spacing: -.02em; }
@@ -75,15 +78,16 @@
   </div>
 
   <h2>Comparación rápida</h2>
+  <div style="overflow-x:auto">
   <table class="compare">
-    <tr><th></th><th>Propuesta A · Editorial institucional</th><th>Propuesta B · Académico claro</th><th>Propuesta C · Data-first moderno</th></tr>
-    <tr><td>Idea</td><td>Sidebar azul institucional + lienzo claro; autoridad y sobriedad</td><td>Papel marfil + cabecera blanca; aire académico y editorial</td><td>Top nav azul + hero + tarjetas flotantes; energía y analítica</td></tr>
-    <tr><td>Navegación</td><td>Sidebar oscuro colapsable</td><td>Sidebar blanco con activo teal</td><td>Barra superior horizontal (sin sidebar)</td></tr>
-    <tr><td>Login</td><td>Split-screen azul / formulario</td><td>Cabecera institucional + tarjeta de dos columnas</td><td>Fondo azul inmersivo + tarjeta central</td></tr>
-    <tr><td>Mejor para</td><td>Usuarios institucionales que priorizan formalidad</td><td>Uso diario liviano, lectura tipo documento</td><td>Dashboards, gráficas y mucha información</td></tr>
-    <tr><td>Riesgo</td><td>Más peso visual; poco espacio horizontal en pantallas medianas</td><td>Menos contraste jerárquico; exige disciplina de espacios</td><td>Más estímulo visual; en móvil la navegación horizontal requiere menú</td></tr>
-    <tr><td>Estado</td><td><span class="pill a">Implementada</span></td><td><span class="pill b">Mockup navegable</span></td><td><span class="pill c">Mockup navegable</span></td></tr>
+    <tr><th></th><th>A · Editorial</th><th>B · Académico</th><th>C · Data-first</th><th>D · Minimalista</th><th>E · Teal bento</th><th>F · Portal</th></tr>
+    <tr><td>Idea</td><td>Sidebar azul + lienzo claro</td><td>Papel marfil + tarjetas editoriales</td><td>Top nav + hero + bento colorido</td><td>Blanco tipográfico + rail de iconos</td><td>Sidebar teal + bento con hero degradado</td><td>Cabecera portal + tablas densas + rail</td></tr>
+    <tr><td>Navegación</td><td>Sidebar oscuro</td><td>Sidebar claro</td><td>Top nav horizontal</td><td>Rail 72px de iconos</td><td>Sidebar teal</td><td>Top nav + breadcrumb</td></tr>
+    <tr><td>Login</td><td>Split navy / form</td><td>Cabecera + tarjeta 2 columnas</td><td>Card central sobre navy</td><td>Tipográfico sin tarjeta</td><td>Split teal / form ancho</td><td>Banner navy + card superpuesta</td></tr>
+    <tr><td>Fortaleza</td><td>Institucional y formal</td><td>Liviana y legible</td><td>Analítica y moderna</td><td>Elegante, sin ruido</td><td>Energía de marca</td><td>Familiar, informativa</td></tr>
+    <tr><td>Estado</td><td><span class="pill a">Implementada</span></td><td><span class="pill b">Mockup</span></td><td><span class="pill c">Mockup</span></td><td><span class="pill d">Mockup</span></td><td><span class="pill e">Mockup</span></td><td><span class="pill f">Mockup</span></td></tr>
   </table>
+  </div>
 
   <section class="proposal">
     <div class="proposal-head">
@@ -145,9 +149,69 @@
     <div class="links"><a class="primary" href="c-data-moderno/login.html">Abrir login navegable</a><a href="c-data-moderno/dashboard.html">Abrir dashboard</a><a href="screens/c-dashboard-mobile.png">Ver dashboard móvil</a></div>
   </section>
 
+  <section class="proposal">
+    <div class="proposal-head">
+      <div>
+        <h3>Propuesta D · Minimalista editorial</h3>
+        <p class="tagline">Blanco casi puro, tipografía protagonista y un rail lateral de 72px con el escudo. Sin tarjetas pesadas: líneas finas, cifras grandes y tablas limpias tipo publicación editorial.</p>
+      </div>
+      <span class="pill d">Dirección D</span>
+    </div>
+    <div class="meta-grid">
+      <div class="meta-box"><h4>Fortalezas</h4><ul><li>Máxima claridad y Elegancia</li><li>Mucho espacio para el contenido</li><li>Rail discreto y moderno</li></ul></div>
+      <div class="meta-box"><h4>A considerar</h4><ul><li>Poco despliegue de marca en el arranque</li><li>Requiere excelente tipografía y jerarquía</li></ul></div>
+      <div class="meta-box"><h4>Ideal si</h4><p>Se busca una herramienta sobria, rápida de leer y casi sin cromo visual.</p></div>
+    </div>
+    <div class="shots">
+      <figure><img src="screens/d-login-desktop.png" alt="D login"><figcaption>Login · escritorio</figcaption></figure>
+      <figure><img src="screens/d-dashboard-desktop.png" alt="D dashboard"><figcaption>Dashboard · escritorio</figcaption></figure>
+    </div>
+    <div class="links"><a class="primary" href="d-minimalista-editorial/login.html">Abrir login navegable</a><a href="d-minimalista-editorial/dashboard.html">Abrir dashboard</a><a href="screens/d-dashboard-mobile.png">Ver dashboard móvil</a></div>
+  </section>
+
+  <section class="proposal">
+    <div class="proposal-head">
+      <div>
+        <h3>Propuesta E · Teal bento</h3>
+        <p class="tagline">Sidebar en verde azulado profundo y dashboard tipo bento con una tarjeta hero en degradado, gauge circular y KPIs de color. Más energía de marca manteniendo la paleta institucional.</p>
+      </div>
+      <span class="pill e">Dirección E</span>
+    </div>
+    <div class="meta-grid">
+      <div class="meta-box"><h4>Fortalezas</h4><ul><li>Identidad viva y contemporánea</li><li>Jerarquiza el índice de salud</li><li>Combina sidebar + bento</li></ul></div>
+      <div class="meta-box"><h4>A considerar</h4><ul><li>Más saturación de color</li><li>Bento requiere responsive cuidado</li></ul></div>
+      <div class="meta-box"><h4>Ideal si</h4><p>Se quiere una app con personalidad propia sin salirse del manual.</p></div>
+    </div>
+    <div class="shots">
+      <figure><img src="screens/e-login-desktop.png" alt="E login"><figcaption>Login · escritorio</figcaption></figure>
+      <figure><img src="screens/e-dashboard-desktop.png" alt="E dashboard"><figcaption>Dashboard · escritorio</figcaption></figure>
+    </div>
+    <div class="links"><a class="primary" href="e-teal-bento/login.html">Abrir login navegable</a><a href="e-teal-bento/dashboard.html">Abrir dashboard</a><a href="screens/e-dashboard-mobile.png">Ver dashboard móvil</a></div>
+  </section>
+
+  <section class="proposal">
+    <div class="proposal-head">
+      <div>
+        <h3>Propuesta F · Portal institucional</h3>
+        <p class="tagline">Lenguaje de portal público universitario: barra de utilidad, cabecera con navegación horizontal, breadcrumb, banner azul, tablas densas y columna lateral con ficha del establecimiento y accesos rápidos.</p>
+      </div>
+      <span class="pill f">Dirección F</span>
+    </div>
+    <div class="meta-grid">
+      <div class="meta-box"><h4>Fortalezas</h4><ul><li>Familiar para usuarios institucionales</li><li>Muy informativa y estructurada</li><li>Tablas y ficha siempre visibles</li></ul></div>
+      <div class="meta-box"><h4>A considerar</h4><ul><li>Más densa en móvil</li><li>Menos “producto SaaS”, más intranet</li></ul></div>
+      <div class="meta-box"><h4>Ideal si</h4><p>Se espera un uso administrativo formal con muchos datos tabulares.</p></div>
+    </div>
+    <div class="shots">
+      <figure><img src="screens/f-login-desktop.png" alt="F login"><figcaption>Login · escritorio</figcaption></figure>
+      <figure><img src="screens/f-dashboard-desktop.png" alt="F dashboard"><figcaption>Dashboard · escritorio</figcaption></figure>
+    </div>
+    <div class="links"><a class="primary" href="f-portal-institucional/login.html">Abrir login navegable</a><a href="f-portal-institucional/dashboard.html">Abrir dashboard</a><a href="screens/f-dashboard-mobile.png">Ver dashboard móvil</a></div>
+  </section>
+
   <h2>Recomendación</h2>
   <div class="note">
-    Si se quiere conservar lo ya construido sin retrabajo, <strong>A</strong> ya está implementada y cumple la identidad. Si se prefiere una experiencia más liviana y editorial para el uso diario, <strong>B</strong> es la más equilibrada. Si el producto va a crecer hacia tableros analíticos y benchmarking, <strong>C</strong> aprovecha mejor el ancho de pantalla. Las tres comparten paleta, tipografía, logos y reglas del manual; la elección es de dirección visual, no de cumplimiento de marca.
+    <strong>A</strong> ya está implementada; <strong>B</strong> es la más equilibrada para uso diario liviano; <strong>C</strong> aprovecha el ancho para analítica; <strong>D</strong> es la más elegante y silenciosa; <strong>E</strong> aporta más energía de marca con sidebar teal y bento; <strong>F</strong> encaja si se busca un portal institucional clásico con tablas densas. Las seis comparten paleta, tipografía, logos y reglas del manual.
   </div>
 </main>
 <footer>Vigilada por el Ministerio de Educación Nacional · I.U. Colegio Mayor de Antioquia</footer>

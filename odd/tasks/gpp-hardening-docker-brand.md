@@ -1,0 +1,68 @@
+# Feature: GPP hardening, Docker performance, Colmayor brand UI/UX
+
+Branch: `feat/colmayor-brand-docker-hardening` · Delivery strategy: `ask-on-risk` · Test runners: backend `cd backend && pytest -q`; frontend `cd frontend && npm run build` (tsc + vite); docker `docker compose config` + image build smoke.
+
+## Specs
+
+### S1 — Aligned, reproducible data model (P0)
+The repository SQL must describe the schema the backend actually uses, on a fresh install and on the existing database:
+- `evaluations.owner_id UUID` FK to `auth.users(id)` (ON DELETE CASCADE), `evaluations.establishment_name TEXT`.
+- `action_plans.owner_id UUID` FK to `auth.users(id)` (ON DELETE CASCADE), `action_plans.title TEXT`, `action_plans.description TEXT`, `action_plans.reminder_sent BOOLEAN DEFAULT false`.
+- `profiles.notification_preferences JSONB DEFAULT '{"action_plan_reminders": true, "weekly_summary": true, "marketing": false}'::jsonb`.
+- `profiles.id` linked to `auth.users(id)` and a `handle_new_user()` trigger on `auth.users` that creates the profile (id, email, full_name, establishment_name, role from metadata default `editor`) — safe/idempotent.
+- RLS enabled on `profiles`, `evaluations`, `action_plans`, `evaluation_templates`, `evaluation_schedules`, `industry_benchmarks`; policies allow authenticated user to access only own rows (owner_id / id = auth.uid()); benchmarks public read; templates public read for `is_public`.
+- A new idempotent migration `supabase/migrations/007_align_schema_and_rls.sql`; `supabase/migrations/006_seed_industry_benchmarks.sql` fixed so it can run (no duplicate UNIQUE key, aspect names aligned with `backend/app/api/matrices.py`); `backend/supabase_schema.sql` updated for fresh installs.
+- Existing rows backfill: `owner_id` nullable for legacy rows; API must treat unowned rows as not visible except explicitly allowed.
+
+### S2 — Tenant isolation and export security (P0)
+- Every backend table operation goes through a single server-side Supabase client helper in `backend/app/core/supabase.py` using the service-role key when available (server trust boundary) with explicit ownership checks; no module-local `create_client`.
+- `GET /api/evaluations` returns only the current user's evaluations (`.eq("owner_id", user["id"])`); `POST` stores `owner_id`.
+- All evaluation/action-plan/template/schedule/notification reads and writes enforce ownership in code: `GET/PUT/DELETE /api/evaluations/{id}`, `GET /api/pdf/{id}`, `GET /api/export/excel/{id}`, `POST /api/templates/from-evaluation/{id}`, `GET /api/comparison/{a}/{b}`, `GET /api/recommendations?evaluation_id=`, action plan list/create/update/delete (and verify `evaluation_id` belongs to user before linking), notifications preferences.
+- `GET /api/export/backup` keeps admin-only check; role is read from `profiles.role` consistently (auth dependencies/endpoints no longer rely on missing `user_metadata.role`); backend `/api/auth/signup` does not grant `owner` based on an empty profiles table race — first-user bootstrap must not be a privilege escalation (use explicit `role` default `editor` or env-configurable first owner; document).
+- PDF/Excel include user branding (`logo_url`, `primary_color`, `footer_text`, profile `establishment_name`) passed through to the generator.
+- `schedules/{id}/trigger` does not report success without sending; it either sends via `resend_client` (new `send_schedule_reminder`) or returns an honest error when email is disabled/not configured.
+- `backend/tests/conftest.py` provides dummy required env vars so `pytest` runs; deterministic tests cover ownership guards (e.g. 404 for another user's evaluation in evaluations/pdf/export) using FastAPI TestClient with dependency overrides and mocked DB, plus existing PDF tests.
+
+### S3 — Dockerized runtime for performance
+- Root `Dockerfile` builds the FastAPI backend for production (python:3.12-slim, cached dependency layer, non-root user, `--no-cache-dir`, uvicorn with configurable workers, HEALTHCHECK on `/health`, respects `$PORT`).
+- `frontend/Dockerfile` is a multi-stage build (node build → nginx-unprivileged or nginx) serving `dist/` with gzip, long immutable caching for hashed assets, no-cache for `index.html`, SPA fallback to `/index.html`, basic security headers.
+- `docker-compose.yml` defines `backend` (port 8000) and `frontend` (port 8080 → container 8080) with env wiring (`VITE_API_URL` build arg, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_KEY`, `CORS_ORIGINS`) and healthchecks; `.dockerignore` files avoid copying `node_modules`, `.venv`, caches, `.git`.
+- Frontend build performance: route-level code splitting (`React.lazy` + `Suspense`) so charts/pages load on demand; self-hosted fonts avoid render-blocking external Google Fonts requests.
+- README.md documents local Docker and production usage; replace stale Streamlit quickstart with the actual FastAPI + React + Supabase + Docker stack.
+
+### S4 — Colmayor brand foundation
+Source of truth: `/mnt/d/Colmayor/Manual de comunicaciones y mercadeo V7.pdf` (pages 23, 25, 29, 33, 34) and provided PNG assets:
+- Institutional palette (exact): navy `#172139`, teal `#108181`, lime `#B4C42C`, deep teal `#195855`, cyan `#00AEAC`, yellow `#FBBB28`, orange `#E9901E`.
+- Typography: `Montserrat` for titles and body text, self-hosted WOFF2 files in `frontend/public/fonts/` (converted from the available Montserrat TTF files), loaded with `font-display: swap`.
+- Brand assets: copy and optimize the provided `logo_colmayor_horizontal.png` (positive, light backgrounds), `logo_colmayor_blanco.png` (negative, dark backgrounds), `escudo_colmayor.png` into `frontend/public/brand/`; use the escudo as favicon/app icon. Never distort, recolor, add shadows, or place the logo on low-contrast backgrounds (manual p. 32).
+- Tailwind/theme tokens expose the palette semantically (`colmayor.navy`, `teal`, `lime`, `deep`, `cyan`, `yellow`, `orange`; primary = navy, secondary surfaces warm neutral, accent = teal/cyan) and replace generic hardcoded slate/blue/green/red colors in components with brand tokens.
+- `index.html` uses title `GPP · Colegio Mayor de Antioquia`, Spanish `lang="es"`, favicon escudo, preloaded fonts; no external font CDN.
+
+### S5 — UI/UX redesign with institutional identity
+- Visual language: institutional, editorial, high contrast; navy as primary brand surface (sidebar/header/auth panel) with negative logo, light content canvas, teal/cyan/lime accents, orange/yellow reserved for warnings/highlights; generous whitespace, clear hierarchy, scannable cards, accessible contrast (WCAG AA) and visible focus states.
+- `AppShell`/`Sidebar`/`BottomNav`: brand sidebar/header with Colmayor logo (positive on light, negative on dark), product name `GPP · Gestión Por Procesos`, nav icons/labels in Spanish, institutional footer line (`Vigilada por el Ministerio de Educación Nacional` + `I.U. Colegio Mayor de Antioquia`) where layout permits.
+- Auth pages (`/login`, `/signup`): split-screen brand panel (navy with negative logo and institutional tagline) + clean form card; Spanish copy consistent with existing app; guest link kept.
+- Core pages (`Dashboard`, evaluaciones, resultados, planes de acción, historial, benchmarking, plantillas, programación, comparación, configuración): replace generic colors with semantic brand tokens, unify typography, cards, badges, buttons, inputs, sliders, skeletons; keep all existing routes/functionality and data-test semantics intact; fix obvious visual bugs found while restyling (e.g. hardcoded gray/green/red classes).
+- Responsive mobile: bottom nav + header brand visible, touch targets ≥ 44px, tables scrollable; desktop sidebar collapsible.
+- UI copy remains Spanish (existing project language); code/comments/identifiers in English.
+
+### S6 — Verification and delivery
+- `cd frontend && npm run build` passes; `cd backend && python -m compileall` passes; `cd backend && pytest -q` passes.
+- `docker compose config` valid; both images build; smoke check: frontend container serves the SPA (`HTTP 200` on `/` and a deep link like `/login`), backend container answers `/health` (`{"status":"ok"}`) using dummy env.
+- Risk lines recorded per change; independent verifier run at feature end because the feature names high-risk items (schema/migrations, security/guards, contracts).
+- Out of scope: production deploy to Vercel/Railway (needs credentials/consent), applying migrations to remote Supabase (no DB credentials in this repo), edge-function rewrite, new product features.
+
+## Tasks
+
+- T1 · S1 · delegated (gentle-ai-worker A) · pending — SQL schema/migrations alignment + RLS + trigger + seed fix.
+- T2 · S2 · delegated (gentle-ai-worker A) · pending — backend client centralization, ownership/IDOR fixes, auth role consistency, PDF branding, schedule trigger honesty, pytest conftest/tests.
+- T3 · S3 · delegated (gentle-ai-worker B) · pending — backend/frontend Dockerfiles, nginx, compose, dockerignore, README stack docs.
+- T4 · S4+S5 · delegated (gentle-ai-worker C) · pending — brand assets/fonts/theme tokens + UI/UX redesign + route lazy loading.
+- T5 · S6 · inline · pending — parent commit work units, run builds/tests/docker smoke, independent verification.
+
+## Log
+
+- L1 (2026-12-27, verbatim user request): "quiero que arranques, que dockerices la aplicación para mejorar el rendimeinto y realices un design y experiencia UI UX con la linea grafica del colegio mayor de antioquia /mnt/d/Colmayor/Manual\ de\ comunicaciones\ y\ mercadeo\ V7.pdf "D:\Colmayor\Formatos Colmayor\logo_colmayor_blanco.png"\n"D:\Colmayor\Formatos Colmayor\logo_colmayor_horizontal.png"\n"D:\Colmayor\Formatos Colmayor\escudo_colmayor.png""
+- L2 Evidence: Manual V7 p.23 palette = #172139/#108181/#B4C42C/#195855/#00AEAC/#FBBB28/#E9901E; p.33 typography Montserrat (titles + body); p.29 logo variants positive color / negative color / container; p.32 forbidden uses (recolor, shadows, distortion, low-contrast backgrounds); p.34 mandatory elements include institutional logo with ®, "Vigilada por el Ministerio de Educación Nacional". Local repo: branch created from `main` at `c73c950`; prior untracked `audit-ecomapeo/`, `docs/`, modified `.atl/skill-registry.md` preserved untouched.
+- L3 Decision: audit P0 scope contracted to data-model/RLS/ownership/export/auth-role/PDF-branding/schedule honesty; edge-function rewrite and remote migration application intentionally out of scope for this slice (documented in S6). Three parallel workers with disjoint edit surfaces: A="backend/**, supabase/**", B="Dockerfile, docker-compose.yml, .dockerignore, frontend/Dockerfile, frontend/nginx.conf, frontend/.dockerignore, README.md", C="frontend/**" UI/assets only (no Dockerfile/nginx). Parent owns git and verification.
+- L4 Decision: TDD — backend relevant pure/HTTP logic has runnable pytest after conftest fix; frontend has no configured unit runner, so build/typecheck + Docker/HTTP smoke are the proportionate checks (exception noted). Existing test file `backend/tests/test_pdf.py` must keep passing.

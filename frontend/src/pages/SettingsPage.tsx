@@ -177,12 +177,12 @@ export function SettingsPage() {
   }
 
   return (
-    <div className="max-w-5xl space-y-7">
-      <h1 className="text-2xl font-bold text-foreground md:text-[30px]">Configuración</h1>
+    <div className="w-full space-y-7">
+      <h1 className="text-[30px] font-bold leading-tight tracking-tight text-foreground md:text-[38px]">Configuración</h1>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-5 lg:items-stretch">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
       {/* Section: Email Notifications */}
-      <Card className="mb-0 lg:col-span-3">
+      <Card className="mb-0 lg:col-span-7">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Bell className="h-5 w-5" />
@@ -194,7 +194,7 @@ export function SettingsPage() {
         </CardHeader>
         <CardContent className="space-y-4">
           {/* Action plan reminders */}
-          <div className="flex items-center justify-between gap-4 py-3 border-b">
+          <div className="flex items-center justify-between gap-4 py-4 border-b">
             <div className="space-y-0.5">
               <div className="font-medium">Recordatorios de planes de acción</div>
               <div className="text-sm text-muted-foreground">
@@ -256,7 +256,7 @@ export function SettingsPage() {
       </Card>
 
       {/* Section: Connected Accounts */}
-      <Card className="mb-0 lg:col-span-2">
+      <Card className="mb-0 lg:col-span-5">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Shield className="h-5 w-5" />
@@ -445,7 +445,7 @@ function ToggleSwitch({ checked, onChange }: ToggleSwitchProps) {
       aria-checked={checked}
       onClick={onChange}
       className={`
-        relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent 
+        relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent 
         transition-colors duration-200 ease-in-out focus-visible:outline-none focus-visible:ring-2 
         focus-visible:ring-colmayor-teal focus-visible:ring-offset-2 focus-visible:ring-offset-background
         ${checked ? 'bg-colmayor-teal' : 'bg-colmayor-navy-200'}
@@ -453,7 +453,7 @@ function ToggleSwitch({ checked, onChange }: ToggleSwitchProps) {
     >
       <span
         className={`
-          pointer-events-none inline-block h-5 w-5 rounded-full bg-white shadow transform ring-0 
+          pointer-events-none inline-block h-6 w-6 rounded-full bg-white shadow transform ring-0 
           transition duration-200 ease-in-out
           ${checked ? 'translate-x-5' : 'translate-x-0'}
         `}

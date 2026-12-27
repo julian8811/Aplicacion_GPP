@@ -134,7 +134,7 @@ export function POEvaluationPage({ values: controlledValues, onChange }: POEvalu
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Proceso Operativo (PO)</h1>
+          <h1 className="text-[30px] font-bold leading-tight tracking-tight text-foreground md:text-[36px]">Proceso Operativo (PO)</h1>
           <p className="text-muted-foreground mt-1">Evalúa cada aspecto del proceso operativo</p>
         </div>
         {!isControlled && lastSaved && (

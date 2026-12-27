@@ -30,7 +30,7 @@ export function TemplateCard({ template, onUse, onEdit, onDelete, showOwner = fa
         <div className="flex flex-col h-full">
           <div className="flex-1">
             <div className="flex items-start justify-between mb-2">
-              <h3 className="font-semibold text-foreground">{template.name}</h3>
+              <h3 className="text-lg font-semibold leading-snug text-foreground">{template.name}</h3>
               {template.is_public && (
                 <Badge variant="secondary">Público</Badge>
               )}

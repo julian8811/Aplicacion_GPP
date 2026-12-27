@@ -135,7 +135,7 @@ export function PAEvaluationPage({ values: controlledValues, onChange }: PAEvalu
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Proceso Administrativo (PA)</h1>
+          <h1 className="text-[30px] font-bold leading-tight tracking-tight text-foreground md:text-[36px]">Proceso Administrativo (PA)</h1>
           <p className="text-muted-foreground mt-1">Evalúa cada aspecto del proceso administrativo</p>
         </div>
         {!isControlled && lastSaved && (

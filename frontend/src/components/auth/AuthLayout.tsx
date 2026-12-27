@@ -43,7 +43,7 @@ export function AuthLayout({ children }: AuthLayoutProps) {
           <img
             src="/brand/logo-colmayor-blanco.png"
             alt="I.U. Colegio Mayor de Antioquia"
-            className="h-10 w-auto xl:h-11"
+            className="h-11 w-auto xl:h-12"
           />
         </Link>
 
@@ -52,17 +52,17 @@ export function AuthLayout({ children }: AuthLayoutProps) {
             <span className="h-1.5 w-1.5 rounded-full bg-colmayor-lime" aria-hidden="true" />
             GPP · Gestión Por Procesos
           </span>
-          <h1 className="mt-6 max-w-[460px] text-4xl font-bold leading-[1.08] tracking-[-0.035em] text-white xl:text-[48px]">
+          <h1 className="mt-6 max-w-[520px] text-4xl font-bold leading-[1.08] tracking-[-0.035em] text-white xl:text-[56px]">
             Decide con datos, mejora con proceso.
           </h1>
-          <p className="mt-5 max-w-[430px] text-base leading-8 text-white/80">
+          <p className="mt-5 max-w-[480px] text-base leading-8 text-white/80">
             Evalúa los procesos administrativos y operativos del Colegio Mayor de Antioquia y
             convierte los resultados en planes de acción concretos.
           </p>
           <div className="mt-9 grid gap-4">
             {FEATURES.map((feature) => (
-              <div key={feature.n} className="flex items-center gap-3.5 text-sm font-medium text-white/95">
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-white/10 text-xs font-bold">
+              <div key={feature.n} className="flex items-center gap-3.5 text-base font-medium text-white/95">
+                <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-white/10 text-xs font-bold">
                   {feature.n}
                 </span>
                 {feature.label}
@@ -98,7 +98,7 @@ export function AuthLayout({ children }: AuthLayoutProps) {
           <span className="h-1.5 w-1.5 rounded-full bg-colmayor-lime" aria-hidden="true" />
           GPP · Gestión Por Procesos
         </span>
-        <p className="relative mt-4 max-w-sm text-[26px] font-bold leading-tight tracking-[-0.03em]">
+        <p className="relative mt-4 max-w-sm text-[32px] font-bold leading-tight tracking-[-0.03em]">
           Decide con datos, mejora con proceso.
         </p>
       </div>
@@ -106,7 +106,7 @@ export function AuthLayout({ children }: AuthLayoutProps) {
       {/* Form side */}
       <div className="flex min-h-[100dvh] flex-col bg-white lg:min-h-0">
         <main className="flex flex-1 items-center justify-center px-6 py-10 sm:px-10 lg:px-14">
-          <div className="w-full max-w-[460px]">
+          <div className="w-full max-w-[500px]">
             {children}
             <p className="mt-10 text-center text-xs leading-relaxed text-muted-foreground">
               Vigilada por el Ministerio de Educación Nacional · I.U. Colegio Mayor de Antioquia

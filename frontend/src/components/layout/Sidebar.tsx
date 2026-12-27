@@ -107,11 +107,11 @@ export function Sidebar({ collapsed, overdueCount = 0, adminLinks = [] }: Sideba
               <img
                 src="/brand/logo-colmayor-blanco.png"
                 alt="I.U. Colegio Mayor de Antioquia"
-                className="h-8 w-auto"
+                className="h-9 w-auto"
               />
             </Link>
             <div className="mt-3 flex items-baseline gap-2">
-              <span className="text-[15px] font-bold tracking-tight text-white">GPP</span>
+              <span className="text-lg font-bold tracking-tight text-white">GPP</span>
               <span className="text-xs font-medium uppercase tracking-[0.14em] text-white/70">
                 Gestión Por Procesos
               </span>
@@ -147,7 +147,7 @@ export function Sidebar({ collapsed, overdueCount = 0, adminLinks = [] }: Sideba
             className={cn(collapsed && groupIdx > 0 && 'border-t border-white/15 pt-3')}
           >
             {!collapsed && (
-              <p className="mb-2 px-4 text-xs font-semibold uppercase tracking-[0.16em] text-white/75">
+              <p className="mb-2 px-4 text-xs font-semibold uppercase tracking-[0.14em] text-white/75">
                 {group.label}
               </p>
             )}
@@ -174,7 +174,7 @@ export function Sidebar({ collapsed, overdueCount = 0, adminLinks = [] }: Sideba
                       )}
                     />
                     <IconComponent
-                      size={20}
+                      size={22}
                       aria-hidden="true"
                       className={cn(
                         'shrink-0 transition-colors',
@@ -202,7 +202,7 @@ export function Sidebar({ collapsed, overdueCount = 0, adminLinks = [] }: Sideba
         {adminLinks.length > 0 && (
           <div className={cn(collapsed && 'border-t border-white/15 pt-3')}>
             {!collapsed && (
-              <p className="mb-2 px-4 text-xs font-semibold uppercase tracking-[0.16em] text-white/75">
+              <p className="mb-2 px-4 text-xs font-semibold uppercase tracking-[0.14em] text-white/75">
                 Administración
               </p>
             )}
@@ -228,7 +228,7 @@ export function Sidebar({ collapsed, overdueCount = 0, adminLinks = [] }: Sideba
                       )}
                     />
                     <IconComponent
-                      size={20}
+                      size={22}
                       aria-hidden="true"
                       className={cn(
                         'shrink-0 transition-colors',

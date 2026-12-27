@@ -78,7 +78,7 @@ setIsCreating(true)
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold">Nueva Evaluacion</h1>
+        <h1 className="text-[30px] font-bold leading-tight tracking-tight text-foreground md:text-[36px]">Nueva Evaluacion</h1>
         <p className="text-muted-foreground">Selecciona el tipo de evaluacion que deseas realizar</p>
       </div>
 

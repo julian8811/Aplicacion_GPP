@@ -70,14 +70,14 @@ export function DashboardPage() {
   const displayName = isGuest ? 'Invitado' : user?.email?.split('@')[0] || 'Usuario'
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-7">
       {/* Page head */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-[28px] font-bold leading-tight tracking-[-0.03em] text-foreground md:text-[34px]">
+          <h1 className="text-[32px] font-bold leading-tight tracking-[-0.03em] text-foreground md:text-[44px]">
             Hola, {displayName}
           </h1>
-          <p className="mt-2 text-base text-muted-foreground">
+          <p className="mt-2 max-w-2xl text-base text-muted-foreground">
             Así van tus procesos este mes en el establecimiento.
           </p>
           {isGuest && (
@@ -101,9 +101,9 @@ export function DashboardPage() {
       </div>
 
       {/* Bento grid */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         {/* Hero card */}
-        <section className="relative col-span-1 overflow-hidden rounded-[20px] p-7 text-white shadow-[0_18px_40px_-28px_rgba(23,33,57,0.55)] sm:p-8 lg:col-span-7">
+        <section className="relative col-span-1 overflow-hidden rounded-[20px] p-7 text-white shadow-[0_18px_40px_-28px_rgba(23,33,57,0.55)] sm:p-8 xl:col-span-7 2xl:col-span-8">
           <div
             aria-hidden="true"
             className="absolute inset-0 bg-[radial-gradient(circle_at_88%_10%,rgba(0,174,172,0.55),transparent_42%),linear-gradient(130deg,#195855_0%,#108181_55%,#172139_130%)]"
@@ -118,10 +118,10 @@ export function DashboardPage() {
                 <span className="h-1.5 w-1.5 rounded-full bg-colmayor-lime" aria-hidden="true" />
                 {latestEval ? `Última evaluación · ${formatShortDate(latestEval.fecha)}` : 'Panel de gestión'}
               </span>
-              <h2 className="mt-4 max-w-[420px] text-[26px] font-bold leading-[1.15] tracking-[-0.03em] text-white sm:text-[30px]">
+              <h2 className="mt-4 max-w-[560px] text-[30px] font-bold leading-[1.12] tracking-[-0.03em] text-white sm:text-[34px] 2xl:text-[40px]">
                 {latestEval ? 'Tu gestión avanza con paso firme.' : 'Comienza tu primera evaluación.'}
               </h2>
-              <p className="mt-3 max-w-[420px] text-sm leading-relaxed text-white/80">
+              <p className="mt-4 max-w-[560px] text-base leading-relaxed text-white/85">
                 {latestEval
                   ? `Índice de salud general de ${healthPct.toFixed(0)}%. Revisa los resultados por aspecto y convierte las brechas en planes de acción.`
                   : 'Evalúa los procesos administrativos y operativos para obtener tu índice de salud y priorizar oportunidades de mejora.'}
@@ -130,21 +130,21 @@ export function DashboardPage() {
                 {latestEval ? (
                   <Link
                     to={`/results?id=${latestEval.id}`}
-                    className="inline-flex h-11 items-center justify-center rounded-md bg-white px-5 text-sm font-semibold text-colmayor-navy transition-colors hover:bg-white/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-transparent"
+                    className="inline-flex h-12 items-center justify-center rounded-md bg-white px-6 text-base font-semibold text-colmayor-navy transition-colors hover:bg-white/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-transparent"
                   >
                     Ver resultados
                   </Link>
                 ) : (
                   <Link
                     to="/evaluate"
-                    className="inline-flex h-11 items-center justify-center rounded-md bg-white px-5 text-sm font-semibold text-colmayor-navy transition-colors hover:bg-white/90"
+                    className="inline-flex h-12 items-center justify-center rounded-md bg-white px-6 text-base font-semibold text-colmayor-navy transition-colors hover:bg-white/90"
                   >
                     Nueva evaluación
                   </Link>
                 )}
                 <Link
                   to="/action-plans"
-                  className="inline-flex h-11 items-center justify-center rounded-md border border-white/25 bg-white/10 px-5 text-sm font-semibold text-white transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-transparent"
+                  className="inline-flex h-12 items-center justify-center rounded-md border border-white/25 bg-white/10 px-6 text-base font-semibold text-white transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-transparent"
                 >
                   Plan de acción
                 </Link>
@@ -152,14 +152,14 @@ export function DashboardPage() {
             </div>
 
             <div
-              className="grid h-44 w-44 shrink-0 place-items-center rounded-full p-4"
+              className="grid h-48 w-48 shrink-0 place-items-center rounded-full p-4 2xl:h-56 2xl:w-56"
               style={{ background: gaugeRing }}
               role="img"
               aria-label={latestEval ? `Índice de salud ${healthPct.toFixed(0)}%` : 'Sin evaluación'}
             >
               <div className="grid h-full w-full place-items-center rounded-full bg-[#1c5560] text-center">
                 <div>
-                  <strong className="block text-[36px] font-bold leading-none tracking-[-0.04em] text-white">
+                  <strong className="block text-[38px] font-bold leading-none tracking-[-0.04em] text-white 2xl:text-[46px]">
                     {isLoading ? '…' : latestEval ? `${healthPct.toFixed(0)}%` : '--'}
                   </strong>
                   <span className="mt-1.5 block text-xs font-semibold uppercase tracking-[0.13em] text-white/75">
@@ -172,8 +172,8 @@ export function DashboardPage() {
         </section>
 
         {/* KPI cards */}
-        <div className="col-span-1 grid grid-cols-2 gap-5 lg:col-span-5">
-          <div className="flex min-h-[132px] flex-col justify-between rounded-[18px] border border-colmayor-navy/[0.07] bg-white p-5 shadow-[0_12px_30px_-24px_rgba(23,33,57,0.28)]">
+        <div className="col-span-1 grid grid-cols-2 gap-5 xl:col-span-5 2xl:col-span-4">
+          <div className="flex min-h-[150px] flex-col justify-between rounded-[18px] border border-colmayor-navy/[0.07] bg-white p-6 shadow-[0_12px_30px_-24px_rgba(23,33,57,0.28)]">
             <span className="text-xs font-bold uppercase tracking-[0.1em] text-muted-foreground">Evaluaciones</span>
             <div>
               <Skeleton isLoading={isLoading} className="mt-2 h-7 w-14">
@@ -185,7 +185,7 @@ export function DashboardPage() {
             </div>
           </div>
 
-          <div className="flex min-h-[132px] flex-col justify-between rounded-[18px] border border-[#E4EBB9] bg-colmayor-lime-50 p-5">
+          <div className="flex min-h-[150px] flex-col justify-between rounded-[18px] border border-[#E4EBB9] bg-colmayor-lime-50 p-6">
             <span className="text-xs font-bold uppercase tracking-[0.1em] text-muted-foreground">PA promedio</span>
             <div>
               <Skeleton isLoading={isLoading} className="mt-2 h-7 w-16">
@@ -197,7 +197,7 @@ export function DashboardPage() {
             </div>
           </div>
 
-          <div className="flex min-h-[132px] flex-col justify-between rounded-[18px] border border-[#BDEBEA] bg-colmayor-cyan-50 p-5">
+          <div className="flex min-h-[150px] flex-col justify-between rounded-[18px] border border-[#BDEBEA] bg-colmayor-cyan-50 p-6">
             <span className="text-xs font-bold uppercase tracking-[0.1em] text-muted-foreground">PO promedio</span>
             <div>
               <Skeleton isLoading={isLoading} className="mt-2 h-7 w-16">
@@ -209,7 +209,7 @@ export function DashboardPage() {
             </div>
           </div>
 
-          <div className="flex min-h-[132px] flex-col justify-between rounded-[18px] border border-colmayor-navy/[0.07] bg-white p-5 shadow-[0_12px_30px_-24px_rgba(23,33,57,0.28)]">
+          <div className="flex min-h-[150px] flex-col justify-between rounded-[18px] border border-colmayor-navy/[0.07] bg-white p-6 shadow-[0_12px_30px_-24px_rgba(23,33,57,0.28)]">
             <span className="text-xs font-bold uppercase tracking-[0.1em] text-muted-foreground">Planes activos</span>
             <div>
               <div className="text-4xl font-bold leading-none tracking-[-0.04em]">
@@ -223,10 +223,10 @@ export function DashboardPage() {
         </div>
 
         {/* Recent evaluations */}
-        <section className="col-span-1 rounded-[20px] border border-colmayor-navy/[0.07] bg-white p-6 shadow-[0_12px_30px_-24px_rgba(23,33,57,0.28)] lg:col-span-5">
+        <section className="col-span-1 rounded-[20px] border border-colmayor-navy/[0.07] bg-white p-7 shadow-[0_12px_30px_-24px_rgba(23,33,57,0.28)] xl:col-span-4">
           <div className="mb-5 flex items-center justify-between gap-3">
-            <h3 className="text-base font-semibold tracking-[-0.01em]">Evaluaciones recientes</h3>
-            <Link to="/history" className="text-xs font-semibold text-colmayor-teal-700 hover:underline">
+            <h3 className="text-lg font-semibold tracking-[-0.01em]">Evaluaciones recientes</h3>
+            <Link to="/history" className="shrink-0 whitespace-nowrap text-xs font-semibold text-colmayor-teal-700 hover:underline">
               Ver historial →
             </Link>
           </div>
@@ -281,10 +281,10 @@ export function DashboardPage() {
         </section>
 
         {/* Action plans */}
-        <section className="col-span-1 rounded-[20px] border border-colmayor-navy/[0.07] bg-white p-6 shadow-[0_12px_30px_-24px_rgba(23,33,57,0.28)] lg:col-span-4">
+        <section className="col-span-1 rounded-[20px] border border-colmayor-navy/[0.07] bg-white p-7 shadow-[0_12px_30px_-24px_rgba(23,33,57,0.28)] xl:col-span-4">
           <div className="mb-3 flex items-center justify-between gap-3">
-            <h3 className="text-base font-semibold tracking-[-0.01em]">Planes de acción</h3>
-            <Link to="/action-plans" className="text-xs font-semibold text-colmayor-teal-700 hover:underline">
+            <h3 className="text-lg font-semibold tracking-[-0.01em]">Planes de acción</h3>
+            <Link to="/action-plans" className="shrink-0 whitespace-nowrap text-xs font-semibold text-colmayor-teal-700 hover:underline">
               Ver todos →
             </Link>
           </div>
@@ -323,11 +323,11 @@ export function DashboardPage() {
         </section>
 
         {/* Aspect bars */}
-        <section className="col-span-1 rounded-[20px] border border-colmayor-navy/[0.07] bg-white p-6 shadow-[0_12px_30px_-24px_rgba(23,33,57,0.28)] lg:col-span-3">
+        <section className="col-span-1 rounded-[20px] border border-colmayor-navy/[0.07] bg-white p-7 shadow-[0_12px_30px_-24px_rgba(23,33,57,0.28)] xl:col-span-4">
           <div className="mb-5 flex items-center justify-between gap-3">
-            <h3 className="text-base font-semibold tracking-[-0.01em]">{breakdownTitle}</h3>
+            <h3 className="text-lg font-semibold tracking-[-0.01em]">{breakdownTitle}</h3>
             {latestEval && (
-              <Link to={`/results?id=${latestEval.id}`} className="text-xs font-semibold text-colmayor-teal-700 hover:underline">
+              <Link to={`/results?id=${latestEval.id}`} className="shrink-0 whitespace-nowrap text-xs font-semibold text-colmayor-teal-700 hover:underline">
                 Detalle
               </Link>
             )}

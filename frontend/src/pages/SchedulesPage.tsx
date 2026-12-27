@@ -151,7 +151,7 @@ function ScheduleCard({
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0 flex-1">
             <div className="mb-2 flex flex-wrap items-center gap-2">
-              <h3 className="font-semibold text-foreground">{schedule.name}</h3>
+              <h3 className="text-lg font-semibold leading-snug text-foreground">{schedule.name}</h3>
               <Badge variant={schedule.active ? 'default' : 'secondary'}>
                 {schedule.active ? 'Activo' : 'Inactivo'}
               </Badge>
@@ -273,7 +273,7 @@ export function SchedulesPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Programación de Evaluaciones</h1>
+          <h1 className="text-[30px] font-bold leading-tight tracking-tight text-foreground md:text-[36px]">Programación de Evaluaciones</h1>
           <p className="text-muted-foreground">
             Configura recordatorios automáticos para tus evaluaciones periódicas
           </p>
@@ -315,7 +315,7 @@ export function SchedulesPage() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-4">
+        <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
           {schedules.map((schedule) => (
             <ScheduleCard
               key={schedule.id}

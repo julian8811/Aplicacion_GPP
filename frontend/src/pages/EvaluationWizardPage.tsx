@@ -385,7 +385,7 @@ export function EvaluationWizardPage() {
                   <div className="flex flex-col items-center">
                     <div
                       className={cn(
-                        "w-10 h-10 rounded-full flex items-center justify-center font-semibold text-sm transition-all",
+                        "flex h-12 w-12 items-center justify-center rounded-full text-base font-semibold transition-all",
                         status === 'completed' && "bg-colmayor-teal text-white",
                         status === 'current' && "bg-primary text-white ring-2 ring-colmayor-teal/30 ring-offset-2",
                         status === 'pending' && "bg-colmayor-navy-100 text-muted-foreground"
@@ -540,7 +540,7 @@ function ReviewStep({ paValues, poValues, includePA, includePO, onSaveDraft, onL
                     return (
                       <div key={aspect} className="bg-secondary border border-border/60 p-4 rounded-lg text-center">
                         <p className="text-sm text-muted-foreground mb-1">{label}</p>
-                        <p className="text-2xl font-bold text-foreground">{avg}%</p>
+                        <p className="text-[30px] font-bold leading-tight tracking-tight text-foreground md:text-[36px]">{avg}%</p>
                       </div>
                     )
                   })}
@@ -561,7 +561,7 @@ function ReviewStep({ paValues, poValues, includePA, includePO, onSaveDraft, onL
                     return (
                       <div key={aspect} className="bg-secondary border border-border/60 p-4 rounded-lg text-center">
                         <p className="text-sm text-muted-foreground mb-1">{label}</p>
-                        <p className="text-2xl font-bold text-foreground">{avg}%</p>
+                        <p className="text-[30px] font-bold leading-tight tracking-tight text-foreground md:text-[36px]">{avg}%</p>
                       </div>
                     )
                   })}

@@ -434,7 +434,7 @@ export function ActionPlanPage() {
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Plan de Acción</h1>
+          <h1 className="text-[30px] font-bold leading-tight tracking-tight text-foreground md:text-[36px]">Plan de Acción</h1>
           <p className="text-muted-foreground">
             Gestiona las acciones derivadas de tu evaluación
           </p>
@@ -494,7 +494,7 @@ export function ActionPlanPage() {
             Desliza horizontalmente para ver todas las columnas.
           </p>
           <div className="table-scroll-container -mx-2 px-2 sm:mx-0 sm:px-0">
-            <table className="w-full min-w-[820px]">
+            <table className="w-full min-w-[920px]">
               <thead>
                 <tr className="border-b bg-secondary/50">
                   <th className="whitespace-nowrap py-3 px-4 text-left text-sm font-medium text-muted-foreground">Elemento</th>

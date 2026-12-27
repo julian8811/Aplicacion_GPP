@@ -39,7 +39,7 @@ export function LoginPage() {
           <span className="h-1.5 w-1.5 rounded-full bg-colmayor-lime" aria-hidden="true" />
           Acceso institucional
         </span>
-        <h1 className="mt-6 text-[32px] font-bold leading-tight tracking-[-0.03em] text-foreground">Iniciar sesión</h1>
+        <h1 className="mt-6 text-[40px] font-bold leading-tight tracking-[-0.03em] text-foreground">Iniciar sesión</h1>
         <p className="mt-3 text-base leading-7 text-muted-foreground">
           Ingresa con tu cuenta para continuar en el panel de gestión.
         </p>
@@ -99,14 +99,14 @@ export function LoginPage() {
 
             <Link
               to="/dashboard?mode=guest"
-              className="mt-4 flex h-12 w-full items-center justify-center rounded-md border border-border bg-white px-4 text-[15px] font-semibold text-foreground transition-colors hover:border-colmayor-teal-300 hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-colmayor-teal focus-visible:ring-offset-2 focus-visible:ring-offset-white active:translate-y-px"
+              className="mt-4 flex h-[52px] w-full items-center justify-center rounded-md border border-border bg-white px-4 text-base font-semibold text-foreground transition-colors hover:border-colmayor-teal-300 hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-colmayor-teal focus-visible:ring-offset-2 focus-visible:ring-offset-white active:translate-y-px"
             >
               Continuar como invitado
             </Link>
           </div>
         </form>
 
-        <p className="mt-8 border-t border-border pt-6 text-center text-[15px] text-muted-foreground">
+        <p className="mt-8 border-t border-border pt-6 text-center text-base text-muted-foreground">
           ¿No tienes cuenta?{' '}
           <Link
             to="/signup"

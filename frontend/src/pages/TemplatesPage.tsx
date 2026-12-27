@@ -70,7 +70,7 @@ export function TemplatesPage() {
     return (
       <div className="space-y-6">
         <Skeleton className="h-12 w-64" />
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           {[1, 2, 3].map(i => (
             <Skeleton key={i} className="h-40" />
           ))}
@@ -84,7 +84,7 @@ export function TemplatesPage() {
       {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Plantillas de Evaluación</h1>
+          <h1 className="text-[30px] font-bold leading-tight tracking-tight text-foreground md:text-[36px]">Plantillas de Evaluación</h1>
           <p className="text-muted-foreground">
             Crea y gestiona plantillas para iniciar evaluaciones rápidamente
           </p>
@@ -152,7 +152,7 @@ export function TemplatesPage() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           {filteredTemplates.map(template => (
             <TemplateCard
               key={template.id}

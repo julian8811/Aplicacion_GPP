@@ -50,7 +50,7 @@ function HealthGauge({ percentage }: { percentage: number }) {
 
   return (
     <div className="relative flex items-center justify-center">
-      <ResponsiveContainer width={200} height={200}>
+      <ResponsiveContainer width={240} height={240}>
         <RadialBarChart
           cx="50%"
           cy="50%"
@@ -69,7 +69,7 @@ function HealthGauge({ percentage }: { percentage: number }) {
         </RadialBarChart>
       </ResponsiveContainer>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="text-4xl font-bold" style={{ color }}>
+        <span className="text-[48px] font-bold leading-none" style={{ color }}>
           {percentage.toFixed(0)}%
         </span>
         <span className="text-sm text-muted-foreground">Cumplimiento General</span>
@@ -91,14 +91,14 @@ function AspectBarChart({
   return (
     <div className="space-y-2">
       <h3 className="text-sm font-medium text-muted-foreground">{title}</h3>
-      <ResponsiveContainer width="100%" height={200}>
+      <ResponsiveContainer width="100%" height={250}>
         <BarChart
           data={data}
           layout="vertical"
-          margin={{ top: 5, right: 24, left: 132, bottom: 5 }}
+          margin={{ top: 5, right: 24, left: 150, bottom: 5 }}
         >
           <XAxis type="number" domain={[0, 100]} tickFormatter={(v) => `${v}%`} />
-          <YAxis type="category" dataKey="aspect" width={124} tick={{ fontSize: 13 }} />
+          <YAxis type="category" dataKey="aspect" width={140} tick={{ fontSize: 14 }} />
           <Tooltip formatter={(value: number) => [`${value.toFixed(0)}%`, 'Porcentaje']} />
           <Bar dataKey="percentage" radius={[0, 4, 4, 0]}>
             {data.map((_, index) => (
@@ -108,7 +108,7 @@ function AspectBarChart({
               dataKey="percentage"
               position="right"
               formatter={(v: number) => `${v.toFixed(0)}%`}
-              style={{ fontSize: 13, fill: BRAND.mutedText }}
+              style={{ fontSize: 14, fill: BRAND.mutedText }}
             />
           </Bar>
         </BarChart>
@@ -321,7 +321,7 @@ export function ResultsPage() {
   if (!id) {
     return (
       <div className="space-y-6">
-        <h1 className="text-2xl font-bold text-foreground">Resultados</h1>
+        <h1 className="text-[30px] font-bold leading-tight tracking-tight text-foreground md:text-[36px]">Resultados</h1>
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-12">
             <p className="text-muted-foreground text-center">
@@ -339,7 +339,7 @@ export function ResultsPage() {
   if (!evaluation || !resultsData) {
     return (
       <div className="space-y-6">
-        <h1 className="text-2xl font-bold text-foreground">Resultados</h1>
+        <h1 className="text-[30px] font-bold leading-tight tracking-tight text-foreground md:text-[36px]">Resultados</h1>
         <p className="text-muted-foreground">No se encontró la evaluación.</p>
         <div className="flex gap-2">
           <Link to="/evaluate">
@@ -375,7 +375,7 @@ export function ResultsPage() {
       {/* Header */}
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Resultados</h1>
+          <h1 className="text-[30px] font-bold leading-tight tracking-tight text-foreground md:text-[36px]">Resultados</h1>
           <p className="text-muted-foreground">
             Evaluación del {formatDate(evaluation.fecha)}
           </p>

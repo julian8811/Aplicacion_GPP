@@ -185,7 +185,7 @@ export function RecommendationsPage() {
   if (!evaluationId) {
     return (
       <div className="space-y-6">
-        <h1 className="text-2xl font-bold text-foreground">Recomendaciones</h1>
+        <h1 className="text-[30px] font-bold leading-tight tracking-tight text-foreground md:text-[36px]">Recomendaciones</h1>
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-12">
             <AlertCircle className="w-12 h-12 text-muted-foreground mb-4" />
@@ -207,7 +207,7 @@ export function RecommendationsPage() {
   if (!recommendations || recommendations.length === 0) {
     return (
       <div className="space-y-6">
-        <h1 className="text-2xl font-bold text-foreground">Recomendaciones</h1>
+        <h1 className="text-[30px] font-bold leading-tight tracking-tight text-foreground md:text-[36px]">Recomendaciones</h1>
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-12">
             <AlertCircle className="w-12 h-12 text-muted-foreground mb-4" />
@@ -223,7 +223,7 @@ export function RecommendationsPage() {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Recomendaciones</h1>
+          <h1 className="text-[30px] font-bold leading-tight tracking-tight text-foreground md:text-[36px]">Recomendaciones</h1>
           <p className="text-muted-foreground">
             Basadas en los resultados de tu evaluación
           </p>

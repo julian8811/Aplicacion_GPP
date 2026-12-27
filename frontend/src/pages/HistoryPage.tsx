@@ -229,7 +229,7 @@ export function HistoryPage() {
       {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Historial de Evaluaciones</h1>
+          <h1 className="text-[30px] font-bold leading-tight tracking-tight text-foreground md:text-[36px]">Historial de Evaluaciones</h1>
           <p className="text-muted-foreground">
             {isLoading ? 'Cargando...' : `${filteredEvaluations?.length || 0} evaluaciones`}
           </p>
@@ -329,7 +329,7 @@ export function HistoryPage() {
           ) : paginatedEvaluations && paginatedEvaluations.length > 0 ? (
             <div className="overflow-x-auto">
               <p className="px-4 pt-4 text-xs text-muted-foreground md:hidden">Desliza horizontalmente para ver todas las columnas.</p>
-              <table className="w-full min-w-[760px]">
+              <table className="w-full min-w-[860px]">
                 <thead>
                   <tr className="border-b bg-secondary/50">
                     <th className="text-left p-4 font-semibold text-foreground">Fecha</th>

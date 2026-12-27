@@ -275,7 +275,7 @@ export function BenchmarkingPage() {
       {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Análisis de Benchmarking</h1>
+          <h1 className="text-[30px] font-bold leading-tight tracking-tight text-foreground md:text-[36px]">Análisis de Benchmarking</h1>
           <p className="text-muted-foreground">
             Tendencia de tus evaluaciones a lo largo del tiempo
           </p>

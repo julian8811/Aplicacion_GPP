@@ -66,7 +66,7 @@ export function SignupPage() {
           <span className="h-1.5 w-1.5 rounded-full bg-colmayor-lime" aria-hidden="true" />
           Cuenta institucional
         </span>
-        <h1 className="mt-6 text-[32px] font-bold leading-tight tracking-[-0.03em] text-foreground">Crear cuenta</h1>
+        <h1 className="mt-6 text-[40px] font-bold leading-tight tracking-[-0.03em] text-foreground">Crear cuenta</h1>
         <p className="mt-3 text-base leading-7 text-muted-foreground">
           Registra tu establecimiento para comenzar a evaluar tus procesos.
         </p>
@@ -134,7 +134,7 @@ export function SignupPage() {
           </Button>
         </form>
 
-        <p className="mt-8 border-t border-border pt-6 text-center text-[15px] text-muted-foreground">
+        <p className="mt-8 border-t border-border pt-6 text-center text-base text-muted-foreground">
           ¿Ya tienes cuenta?{' '}
           <Link
             to="/login"

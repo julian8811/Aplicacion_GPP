@@ -54,7 +54,7 @@ export function AppShell() {
       {/* Top bar */}
       <header
         className={cn(
-          'fixed right-0 top-0 z-30 flex h-[76px] items-center justify-between gap-3 border-b border-colmayor-navy/[0.07] bg-white/86 px-4 backdrop-blur transition-all duration-300 supports-[backdrop-filter]:bg-white/86 lg:px-[44px]',
+          'fixed right-0 top-0 z-30 flex h-[84px] items-center justify-between gap-3 border-b border-colmayor-navy/[0.07] bg-white/86 px-4 backdrop-blur transition-all duration-300 supports-[backdrop-filter]:bg-white/86 lg:px-10',
           isMobile ? 'left-0' : sidebarCollapsed ? 'left-[76px]' : 'left-[272px]'
         )}
       >
@@ -68,17 +68,17 @@ export function AppShell() {
               <img
                 src="/brand/logo-colmayor-horizontal.png"
                 alt="I.U. Colegio Mayor de Antioquia"
-                className="h-9 w-auto"
+                className="h-10 w-auto"
               />
               <span className="hidden h-5 w-px bg-border sm:block" aria-hidden="true" />
-              <span className="hidden text-[15px] font-bold tracking-tight text-colmayor-navy sm:block">GPP</span>
+              <span className="hidden text-base font-bold tracking-tight text-colmayor-navy sm:block">GPP</span>
             </Link>
           ) : sidebarCollapsed ? (
             <div className="flex items-center gap-2">
               <img
                 src="/brand/escudo-colmayor.png"
                 alt="I.U. Colegio Mayor de Antioquia"
-                className="h-9 w-auto"
+                className="h-10 w-auto"
               />
               <span className="text-sm font-bold tracking-tight text-colmayor-navy">GPP</span>
             </div>
@@ -105,11 +105,11 @@ export function AppShell() {
       <main
         id="main-content"
         className={cn(
-          'flex min-h-[100dvh] flex-col pt-[76px] transition-all duration-300',
+          'flex min-h-[100dvh] flex-col pt-[84px] transition-all duration-300',
           isMobile ? 'ml-0 pb-24' : sidebarCollapsed ? 'ml-[76px]' : 'ml-[272px]'
         )}
       >
-        <div className="mx-auto w-full max-w-[1440px] flex-1 p-5 sm:p-7 lg:px-[44px] lg:py-[38px]">
+        <div className="mx-auto w-full max-w-none flex-1 p-5 sm:p-7 lg:px-10 lg:py-9">
           <Suspense fallback={<PageLoader />}>
             <Outlet />
           </Suspense>

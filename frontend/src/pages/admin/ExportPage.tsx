@@ -28,7 +28,7 @@ export function ExportPage() {
     return (
       <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Exportar Datos</h1>
+          <h1 className="text-[30px] font-bold leading-tight tracking-tight text-foreground md:text-[36px]">Exportar Datos</h1>
           <p className="text-muted-foreground">
             Descarga una copia completa de seguridad de todos tus datos
           </p>
@@ -52,7 +52,7 @@ export function ExportPage() {
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <h1 className="text-2xl font-bold text-foreground">Exportar Datos</h1>
+        <h1 className="text-[30px] font-bold leading-tight tracking-tight text-foreground md:text-[36px]">Exportar Datos</h1>
         <p className="text-muted-foreground">
           Descarga una copia completa de seguridad de todos tus datos
         </p>

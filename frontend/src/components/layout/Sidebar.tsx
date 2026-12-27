@@ -1,30 +1,52 @@
 import { Link, useLocation } from 'react-router-dom'
 import { useUIStore } from '@/stores/uiStore'
 import { cn } from '@/lib/utils'
-import { 
-  LayoutDashboard, 
-  ClipboardList, 
-  BarChart3, 
-  CheckSquare, 
-  History, 
+import {
+  LayoutDashboard,
+  ClipboardList,
+  BarChart3,
+  CheckSquare,
+  History,
   Settings,
   ChevronLeft,
   ChevronRight,
   FileDown,
   Users,
-  Calendar
+  Calendar,
+  type LucideIcon,
 } from 'lucide-react'
 
-const navItems = [
-  { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
-  { to: '/evaluate', icon: ClipboardList, label: 'Nueva Evaluacion' },
-  { to: '/results', icon: BarChart3, label: 'Resultados' },
-  { to: '/action-plans', icon: CheckSquare, label: 'Plan de Accion' },
-  { to: '/history', icon: History, label: 'Historial' },
-  { to: '/templates', icon: FileDown, label: 'Plantillas' },
-  { to: '/schedules', icon: Calendar, label: 'Programacion' },
-  { to: '/compare', icon: Users, label: 'Comparar' },
-  { to: '/settings', icon: Settings, label: 'Configuracion' },
+interface NavItem {
+  to: string
+  icon: LucideIcon
+  label: string
+}
+
+const navGroups: Array<{ label: string; items: NavItem[] }> = [
+  {
+    label: 'Principal',
+    items: [
+      { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
+      { to: '/evaluate', icon: ClipboardList, label: 'Nueva Evaluacion' },
+      { to: '/results', icon: BarChart3, label: 'Resultados' },
+      { to: '/history', icon: History, label: 'Historial' },
+    ],
+  },
+  {
+    label: 'Gestión',
+    items: [
+      { to: '/action-plans', icon: CheckSquare, label: 'Plan de Accion' },
+      { to: '/templates', icon: FileDown, label: 'Plantillas' },
+      { to: '/schedules', icon: Calendar, label: 'Programacion' },
+      { to: '/compare', icon: Users, label: 'Comparar' },
+    ],
+  },
+  {
+    label: 'Sistema',
+    items: [
+      { to: '/settings', icon: Settings, label: 'Configuracion' },
+    ],
+  },
 ]
 
 interface SidebarProps {
@@ -33,8 +55,8 @@ interface SidebarProps {
   adminLinks?: Array<{ to: string; icon: string; label: string }>
 }
 
-// Icon mapping for nav items and admin links
-const iconMap: Record<string, any> = {
+// Icon mapping for admin links
+const iconMap: Record<string, LucideIcon> = {
   LayoutDashboard,
   ClipboardList,
   BarChart3,
@@ -50,83 +72,182 @@ export function Sidebar({ collapsed, overdueCount = 0, adminLinks = [] }: Sideba
   const location = useLocation()
   const { toggleSidebar } = useUIStore()
 
+  const isRouteActive = (to: string) =>
+    location.pathname === to || (to !== '/dashboard' && location.pathname.startsWith(`${to}/`))
+
+  const linkClasses = (isActive: boolean) =>
+    cn(
+      'group relative flex items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-colmayor-cyan focus-visible:ring-offset-2 focus-visible:ring-offset-colmayor-navy',
+      collapsed && 'justify-center px-0',
+      isActive ? 'bg-white/10 text-white' : 'text-white/65 hover:bg-white/5 hover:text-white'
+    )
+
   return (
-    <aside className={cn(
-      "fixed left-0 top-0 z-40 h-screen bg-slate-900 text-white transition-all duration-300",
-      collapsed ? "w-16" : "w-64"
-    )}>
-      <div className="flex h-16 items-center justify-between px-4 border-b border-slate-800">
-        {!collapsed && (
-          <span className="text-lg font-bold tracking-tight">GPP</span>
+    <aside
+      className={cn(
+        'fixed left-0 top-0 z-40 flex h-[100dvh] flex-col bg-colmayor-navy text-white transition-all duration-300',
+        collapsed ? 'w-16' : 'w-64'
+      )}
+    >
+      <div
+        className={cn(
+          'flex shrink-0 border-b border-white/10',
+          collapsed ? 'flex-col items-center gap-2 px-2 py-3' : 'items-start justify-between gap-2 px-3 py-4'
         )}
-        <button 
+      >
+        {!collapsed ? (
+          <div className="min-w-0">
+            <Link
+              to="/dashboard"
+              className="inline-flex rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-colmayor-cyan focus-visible:ring-offset-2 focus-visible:ring-offset-colmayor-navy"
+              aria-label="GPP · Inicio"
+            >
+              <img
+                src="/brand/logo-colmayor-blanco.png"
+                alt="I.U. Colegio Mayor de Antioquia"
+                className="h-7 w-auto"
+              />
+            </Link>
+            <div className="mt-2 flex items-baseline gap-1.5">
+              <span className="text-sm font-bold tracking-tight text-white">GPP</span>
+              <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-white/55">
+                Gestión Por Procesos
+              </span>
+            </div>
+          </div>
+        ) : (
+          <div
+            className="flex h-9 w-9 items-center justify-center rounded-lg bg-white p-1"
+            title="I.U. Colegio Mayor de Antioquia"
+          >
+            <img
+              src="/brand/escudo-colmayor.png"
+              alt="I.U. Colegio Mayor de Antioquia"
+              className="h-full w-full object-contain"
+            />
+          </div>
+        )}
+
+        <button
           onClick={toggleSidebar}
-          className="p-1.5 rounded-md hover:bg-slate-800"
+          aria-label={collapsed ? 'Expandir menú de navegación' : 'Contraer menú de navegación'}
+          title={collapsed ? 'Expandir menú' : 'Contraer menú'}
+          className="flex h-9 w-9 items-center justify-center rounded-md text-white/60 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-colmayor-cyan focus-visible:ring-offset-2 focus-visible:ring-offset-colmayor-navy"
         >
           {collapsed ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
         </button>
       </div>
-      
-      <nav className="p-2 space-y-1">
-        {navItems.map((item) => {
-          const isActive = location.pathname === item.to
-          const showBadge = item.to === '/action-plans' && overdueCount > 0
-          const IconComponent = iconMap[item.icon.name] || item.icon
-          
-          return (
-            <Link
-              key={item.to}
-              to={item.to}
-              className={cn(
-                "flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors relative",
-                isActive 
-                  ? "bg-primary text-white" 
-                  : "text-slate-400 hover:bg-slate-800 hover:text-white"
-              )}
-            >
-              <IconComponent size={20} />
-              {!collapsed && <span className="text-sm font-medium">{item.label}</span>}
-              {showBadge && (
-                <span className="absolute -top-1 -right-1 bg-error text-white text-xs font-bold rounded-full w-5 h-5 flex items-center justify-center">
-                  {overdueCount > 9 ? '9+' : overdueCount}
-                </span>
-              )}
-            </Link>
-          )
-        })}
-        
-        {/* Admin section */}
-        {adminLinks.length > 0 && (
-          <>
-            <div className="my-2 border-t border-slate-700" />
+
+      <nav className="flex-1 space-y-4 overflow-y-auto px-2 py-4" aria-label="Navegación principal">
+        {navGroups.map((group, groupIdx) => (
+          <div
+            key={group.label}
+            className={cn(collapsed && groupIdx > 0 && 'border-t border-white/10 pt-3')}
+          >
             {!collapsed && (
-              <span className="px-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                Admin
-              </span>
+              <p className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-white/40">
+                {group.label}
+              </p>
             )}
-            {adminLinks.map((item) => {
-              const IconComponent = iconMap[item.icon] || FileDown
-              const isActive = location.pathname === item.to
-              
-              return (
-                <Link
-                  key={item.to}
-                  to={item.to}
-                  className={cn(
-                    "flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors",
-                    isActive 
-                      ? "bg-primary text-white" 
-                      : "text-slate-400 hover:bg-slate-800 hover:text-white"
-                  )}
-                >
-                  <IconComponent size={20} />
-                  {!collapsed && <span className="text-sm font-medium">{item.label}</span>}
-                </Link>
-              )
-            })}
-          </>
+            <div className="space-y-1">
+              {group.items.map((item) => {
+                const isActive = isRouteActive(item.to)
+                const showBadge = item.to === '/action-plans' && overdueCount > 0
+                const IconComponent = item.icon
+
+                return (
+                  <Link
+                    key={item.to}
+                    to={item.to}
+                    aria-current={isActive ? 'page' : undefined}
+                    aria-label={collapsed ? item.label : undefined}
+                    title={collapsed ? item.label : undefined}
+                    className={linkClasses(isActive)}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        'absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-colmayor-lime transition-opacity',
+                        isActive ? 'opacity-100' : 'opacity-0'
+                      )}
+                    />
+                    <IconComponent
+                      size={20}
+                      aria-hidden="true"
+                      className={cn(
+                        'shrink-0 transition-colors',
+                        isActive ? 'text-colmayor-lime' : 'text-white/60 group-hover:text-white'
+                      )}
+                    />
+                    {!collapsed && <span>{item.label}</span>}
+                    {showBadge && (
+                      <span
+                        className={cn(
+                          'absolute flex items-center justify-center rounded-full bg-error text-[10px] font-bold text-white ring-2 ring-colmayor-navy',
+                          collapsed ? '-right-1 -top-1 h-4 min-w-4 px-0.5' : '-top-1 right-1 h-5 min-w-5 px-1'
+                        )}
+                      >
+                        {overdueCount > 9 ? '9+' : overdueCount}
+                      </span>
+                    )}
+                  </Link>
+                )
+              })}
+            </div>
+          </div>
+        ))}
+
+        {adminLinks.length > 0 && (
+          <div className={cn(collapsed && 'border-t border-white/10 pt-3')}>
+            {!collapsed && (
+              <p className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-white/40">
+                Administración
+              </p>
+            )}
+            <div className="space-y-1">
+              {adminLinks.map((item) => {
+                const IconComponent = iconMap[item.icon] || FileDown
+                const isActive = isRouteActive(item.to)
+
+                return (
+                  <Link
+                    key={item.to}
+                    to={item.to}
+                    aria-current={isActive ? 'page' : undefined}
+                    aria-label={collapsed ? item.label : undefined}
+                    title={collapsed ? item.label : undefined}
+                    className={linkClasses(isActive)}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        'absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-colmayor-lime transition-opacity',
+                        isActive ? 'opacity-100' : 'opacity-0'
+                      )}
+                    />
+                    <IconComponent
+                      size={20}
+                      aria-hidden="true"
+                      className={cn(
+                        'shrink-0 transition-colors',
+                        isActive ? 'text-colmayor-lime' : 'text-white/60 group-hover:text-white'
+                      )}
+                    />
+                    {!collapsed && <span>{item.label}</span>}
+                  </Link>
+                )
+              })}
+            </div>
+          </div>
         )}
       </nav>
+
+      {!collapsed && (
+        <div className="shrink-0 border-t border-white/10 px-4 py-3 text-[10px] leading-relaxed text-white/50">
+          <p>Vigilada por el Ministerio de Educación Nacional</p>
+          <p className="mt-0.5 font-medium text-white/70">I.U. Colegio Mayor de Antioquia</p>
+        </div>
+      )}
     </aside>
   )
 }

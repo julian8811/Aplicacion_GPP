@@ -6,8 +6,8 @@ export function AuthStatus() {
 
   if (isGuest) {
     return (
-      <div className="flex items-center gap-2 text-sm text-gray-500">
-        <User className="h-4 w-4" />
+      <div className="inline-flex items-center gap-1.5 rounded-full border border-colmayor-yellow-200 bg-colmayor-yellow-50 px-2.5 py-1 text-xs font-semibold text-colmayor-yellow-800">
+        <User className="h-3.5 w-3.5" aria-hidden="true" />
         <span>Modo invitado</span>
       </div>
     )
@@ -18,16 +18,17 @@ export function AuthStatus() {
   }
 
   return (
-    <div className="flex items-center gap-3">
-      <div className="text-right">
-        <p className="text-sm font-medium text-gray-900">{user.email}</p>
+    <div className="flex items-center gap-2 sm:gap-3">
+      <div className="hidden min-w-0 text-right sm:block">
+        <p className="max-w-[180px] truncate text-sm font-medium text-foreground">{user.email}</p>
       </div>
       <button
         onClick={() => logout()}
-        className="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
+        aria-label="Cerrar sesión"
         title="Cerrar sesión"
+        className="flex h-11 w-11 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-colmayor-navy-50 hover:text-colmayor-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-colmayor-teal focus-visible:ring-offset-2 focus-visible:ring-offset-white"
       >
-        <LogOut className="h-5 w-5" />
+        <LogOut className="h-5 w-5" aria-hidden="true" />
       </button>
     </div>
   )

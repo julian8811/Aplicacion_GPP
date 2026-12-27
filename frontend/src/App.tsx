@@ -1,60 +1,66 @@
+import { lazy, Suspense } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { AppShell } from '@/components/layout/AppShell'
-import { DashboardPage } from '@/pages/DashboardPage'
-import { EvaluationPage } from '@/pages/EvaluationPage'
-import { EvaluationWizardPage } from '@/pages/EvaluationWizardPage'
-import { PAEvaluationPage } from '@/pages/PAEvaluationPage'
-import { POEvaluationPage } from '@/pages/POEvaluationPage'
-import { ResultsPage } from '@/pages/ResultsPage'
-import { ActionPlanPage } from '@/pages/ActionPlanPage'
-import { RecommendationsPage } from '@/pages/RecommendationsPage'
-import { HistoryPage } from '@/pages/HistoryPage'
-import { BenchmarkingPage } from '@/pages/BenchmarkingPage'
-import { SettingsPage } from '@/pages/SettingsPage'
-import { NewEvaluationPage } from '@/pages/NewEvaluationPage'
-import { TemplatesPage } from '@/pages/TemplatesPage'
-import { ComparisonPage } from '@/pages/ComparisonPage'
-import { SchedulesPage } from '@/pages/SchedulesPage'
-import { ExportPage } from '@/pages/admin/ExportPage'
-import { LoginPage } from '@/pages/auth/LoginPage'
-import { SignupPage } from '@/pages/auth/SignupPage'
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute'
 import { Toaster } from 'sonner'
 import { ErrorBoundary } from '@/components/shared/ErrorBoundary'
+import { PageLoader } from '@/components/shared/PageLoader'
+
+// Route-level code splitting: pages (and their chart/table dependencies) load on demand
+const DashboardPage = lazy(() => import('@/pages/DashboardPage').then(m => ({ default: m.DashboardPage })))
+const EvaluationPage = lazy(() => import('@/pages/EvaluationPage').then(m => ({ default: m.EvaluationPage })))
+const EvaluationWizardPage = lazy(() => import('@/pages/EvaluationWizardPage').then(m => ({ default: m.EvaluationWizardPage })))
+const PAEvaluationPage = lazy(() => import('@/pages/PAEvaluationPage').then(m => ({ default: m.PAEvaluationPage })))
+const POEvaluationPage = lazy(() => import('@/pages/POEvaluationPage').then(m => ({ default: m.POEvaluationPage })))
+const ResultsPage = lazy(() => import('@/pages/ResultsPage').then(m => ({ default: m.ResultsPage })))
+const ActionPlanPage = lazy(() => import('@/pages/ActionPlanPage').then(m => ({ default: m.ActionPlanPage })))
+const RecommendationsPage = lazy(() => import('@/pages/RecommendationsPage').then(m => ({ default: m.RecommendationsPage })))
+const HistoryPage = lazy(() => import('@/pages/HistoryPage').then(m => ({ default: m.HistoryPage })))
+const BenchmarkingPage = lazy(() => import('@/pages/BenchmarkingPage').then(m => ({ default: m.BenchmarkingPage })))
+const SettingsPage = lazy(() => import('@/pages/SettingsPage').then(m => ({ default: m.SettingsPage })))
+const NewEvaluationPage = lazy(() => import('@/pages/NewEvaluationPage').then(m => ({ default: m.NewEvaluationPage })))
+const TemplatesPage = lazy(() => import('@/pages/TemplatesPage').then(m => ({ default: m.TemplatesPage })))
+const ComparisonPage = lazy(() => import('@/pages/ComparisonPage').then(m => ({ default: m.ComparisonPage })))
+const SchedulesPage = lazy(() => import('@/pages/SchedulesPage').then(m => ({ default: m.SchedulesPage })))
+const ExportPage = lazy(() => import('@/pages/admin/ExportPage').then(m => ({ default: m.ExportPage })))
+const LoginPage = lazy(() => import('@/pages/auth/LoginPage').then(m => ({ default: m.LoginPage })))
+const SignupPage = lazy(() => import('@/pages/auth/SignupPage').then(m => ({ default: m.SignupPage })))
 
 export default function App() {
   return (
     <>
-      <Toaster position="top-right" richColors />
+      <Toaster position="top-right" richColors toastOptions={{ className: 'font-sans' }} />
       <ErrorBoundary>
-        <Routes>
-          {/* Public auth routes */}
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/signup" element={<SignupPage />} />
+        <Suspense fallback={<PageLoader fullscreen />}>
+          <Routes>
+            {/* Public auth routes */}
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/signup" element={<SignupPage />} />
 
-          {/* Protected routes wrapped in AppShell */}
-          <Route element={<ProtectedRoute><AppShell /></ProtectedRoute>}>
-            <Route path="/" element={<Navigate to="/dashboard" />} />
-            <Route path="dashboard" element={<DashboardPage />} />
-            <Route path="evaluate" element={<NewEvaluationPage />} />
-            <Route path="evaluate/wizard" element={<EvaluationWizardPage />} />
-            <Route path="evaluate/pa" element={<PAEvaluationPage />} />
-            <Route path="evaluate/po" element={<POEvaluationPage />} />
-            <Route path="evaluate/:id" element={<EvaluationPage />} />
-            <Route path="results" element={<ResultsPage />} />
-            <Route path="results/:id" element={<ResultsPage />} />
-            <Route path="action-plans" element={<ActionPlanPage />} />
-            <Route path="recommendations" element={<RecommendationsPage />} />
-            <Route path="history" element={<HistoryPage />} />
-            <Route path="benchmarking" element={<BenchmarkingPage />} />
-            <Route path="templates" element={<TemplatesPage />} />
-            <Route path="schedules" element={<SchedulesPage />} />
-            <Route path="compare" element={<ComparisonPage />} />
-            <Route path="settings" element={<SettingsPage />} />
-            <Route path="admin/export" element={<ExportPage />} />
-          </Route>
-          <Route path="*" element={<Navigate to="/dashboard" />} />
-        </Routes>
+            {/* Protected routes wrapped in AppShell */}
+            <Route element={<ProtectedRoute><AppShell /></ProtectedRoute>}>
+              <Route path="/" element={<Navigate to="/dashboard" />} />
+              <Route path="dashboard" element={<DashboardPage />} />
+              <Route path="evaluate" element={<NewEvaluationPage />} />
+              <Route path="evaluate/wizard" element={<EvaluationWizardPage />} />
+              <Route path="evaluate/pa" element={<PAEvaluationPage />} />
+              <Route path="evaluate/po" element={<POEvaluationPage />} />
+              <Route path="evaluate/:id" element={<EvaluationPage />} />
+              <Route path="results" element={<ResultsPage />} />
+              <Route path="results/:id" element={<ResultsPage />} />
+              <Route path="action-plans" element={<ActionPlanPage />} />
+              <Route path="recommendations" element={<RecommendationsPage />} />
+              <Route path="history" element={<HistoryPage />} />
+              <Route path="benchmarking" element={<BenchmarkingPage />} />
+              <Route path="templates" element={<TemplatesPage />} />
+              <Route path="schedules" element={<SchedulesPage />} />
+              <Route path="compare" element={<ComparisonPage />} />
+              <Route path="settings" element={<SettingsPage />} />
+              <Route path="admin/export" element={<ExportPage />} />
+            </Route>
+            <Route path="*" element={<Navigate to="/dashboard" />} />
+          </Routes>
+        </Suspense>
       </ErrorBoundary>
     </>
   )

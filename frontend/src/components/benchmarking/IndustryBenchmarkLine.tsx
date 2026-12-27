@@ -1,5 +1,6 @@
 import { Line } from 'recharts'
 import { Benchmark } from '@/hooks/useBenchmarks'
+import { BRAND } from '@/lib/brand'
 
 interface IndustryBenchmarkLineProps {
   benchmarks: Benchmark[]
@@ -36,7 +37,7 @@ export function IndustryBenchmarkLine({ benchmarks, dataKey, category }: Industr
           key={benchmark.id}
           type="monotone"
           dataKey={() => benchmark.avg_score}
-          stroke="#9ca3af"
+          stroke={BRAND.mutedText}
           strokeWidth={2}
           strokeDasharray="5 5"
           dot={false}

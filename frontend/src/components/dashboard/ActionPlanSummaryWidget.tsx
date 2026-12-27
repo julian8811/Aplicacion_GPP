@@ -33,7 +33,7 @@ export function ActionPlanSummaryWidget() {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <CheckSquare className="w-5 h-5" />
+          <CheckSquare className="w-5 h-5 text-colmayor-teal" />
           Planes de Accion
         </CardTitle>
       </CardHeader>

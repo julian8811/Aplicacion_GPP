@@ -10,7 +10,7 @@ export function Skeleton({ isLoading, className = '', children }: SkeletonProps)
   }
 
   return (
-    <div className={`animate-pulse bg-secondary rounded ${className}`}>
+    <div className={`animate-pulse rounded-md bg-colmayor-navy-100/80 ${className}`}>
       <div className="invisible">{children}</div>
     </div>
   )

@@ -20,7 +20,7 @@ export function getScoreColor(pct: number): string {
 }
 
 export function getScoreBgColor(pct: number): string {
-  if (pct >= 75) return 'bg-green-100 text-green-800'
-  if (pct >= 60) return 'bg-yellow-100 text-yellow-800'
-  return 'bg-red-100 text-red-800'
+  if (pct >= 75) return 'bg-colmayor-teal-50 text-colmayor-teal-800'
+  if (pct >= 60) return 'bg-warning/10 text-warning'
+  return 'bg-error/10 text-error'
 }

@@ -7,12 +7,12 @@ interface BrandingPreviewProps {
 
 export function BrandingPreview({
   logoUrl,
-  primaryColor = "#2563eb",
+  primaryColor = "#172139",
   footerText,
   establishmentName = "Mi Establecimiento"
 }: BrandingPreviewProps) {
   // Ensure we have valid values
-  const safePrimaryColor = primaryColor || "#2563eb"
+  const safePrimaryColor = primaryColor || "#172139"
   const safeLogoUrl = logoUrl || undefined
 
   return (

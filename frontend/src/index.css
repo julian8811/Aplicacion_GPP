@@ -1,10 +1,81 @@
+/* Self-hosted Montserrat — Manual de Comunicaciones y Mercadeo V7 (p.33) */
+@font-face {
+  font-family: 'Montserrat';
+  src: url('/fonts/Montserrat-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Montserrat';
+  src: url('/fonts/Montserrat-Medium.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Montserrat';
+  src: url('/fonts/Montserrat-SemiBold.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Montserrat';
+  src: url('/fonts/Montserrat-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Montserrat';
+  src: url('/fonts/Montserrat-Italic.woff2') format('woff2');
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+  }
+
   body {
     @apply bg-background text-foreground font-sans antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    @apply tracking-tight;
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  ::selection {
+    background-color: #b4c42c;
+    color: #172139;
+  }
+
+  :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid #108181;
+    outline-offset: 2px;
   }
 }
 
@@ -12,7 +83,16 @@
   .bento-card {
     @apply bg-white p-6 rounded-lg border border-border shadow-ambient mb-6;
     @apply transition-all duration-200 ease-out;
-    @apply hover:-translate-y-0.5 hover:shadow-lift hover:border-slate-300;
+    @apply hover:-translate-y-0.5 hover:shadow-lift hover:border-colmayor-teal-200;
+  }
+
+  /* Institutional dark surface for auth brand panel */
+  .auth-panel {
+    background-color: #172139;
+    background-image:
+      radial-gradient(circle at 12% 10%, rgba(0, 174, 172, 0.2), transparent 45%),
+      radial-gradient(circle at 90% 85%, rgba(180, 196, 44, 0.14), transparent 42%),
+      linear-gradient(160deg, #172139 0%, #1d2c48 55%, #14363f 100%);
   }
 }
 
@@ -48,5 +128,21 @@
 
   .form-stack > * {
     @apply w-full;
+  }
+}
+
+/* Respect users who prefer reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

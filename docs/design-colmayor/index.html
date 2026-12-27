@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>GPP · Propuesta de diseño Colegio Mayor de Antioquia</title>
+  <style>
+    :root {
+      --navy: #172139; --teal: #108181; --lime: #B4C42C; --deep: #195855;
+      --cyan: #00AEAC; --yellow: #FBBB28; --orange: #E9901E;
+      --bg: #F5F7F6; --border: #D9E1E1; --muted: #4B5A6E;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: 'Montserrat', system-ui, sans-serif; background: var(--bg); color: var(--navy); }
+    header { background: var(--navy); color: #fff; padding: 32px 40px; }
+    header h1 { margin: 0 0 8px; font-size: 28px; }
+    header p { margin: 0; color: #c5cedf; max-width: 760px; }
+    main { max-width: 1280px; margin: 0 auto; padding: 32px 24px 64px; }
+    h2 { margin: 36px 0 14px; font-size: 20px; }
+    .swatches { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+    .swatch { border-radius: 12px; overflow: hidden; border: 1px solid var(--border); background: #fff; }
+    .swatch .chip { height: 64px; }
+    .swatch .meta { padding: 10px 12px; font-size: 12px; line-height: 1.5; }
+    .swatch strong { display: block; font-size: 13px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 20px; }
+    figure { margin: 0; background: #fff; border: 1px solid var(--border); border-radius: 14px; overflow: hidden; box-shadow: 0 2px 8px rgba(23,33,57,.06); }
+    figure img { width: 100%; display: block; }
+    figcaption { padding: 10px 14px; font-size: 13px; color: var(--muted); }
+    .note { background: #fff; border-left: 4px solid var(--teal); padding: 14px 18px; border-radius: 8px; color: var(--muted); font-size: 14px; line-height: 1.6; }
+    footer { text-align: center; font-size: 12px; color: var(--muted); padding: 24px; border-top: 1px solid var(--border); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>GPP · Propuesta de diseño UI/UX</h1>
+    <p>I.U. Colegio Mayor de Antioquia · Identidad institucional del Manual de Comunicaciones y Mercadeo V7. Paleta oficial, Montserrat, logos institucionales y sistema de componentes.</p>
+  </header>
+  <main>
+    <h2>Paleta institucional</h2>
+    <div class="swatches">
+      <div class="swatch"><div class="chip" style="background:#172139"></div><div class="meta"><strong>Navy</strong>#172139<br>Pantone 5255 C</div></div>
+      <div class="swatch"><div class="chip" style="background:#108181"></div><div class="meta"><strong>Teal</strong>#108181<br>Pantone 7717 C</div></div>
+      <div class="swatch"><div class="chip" style="background:#B4C42C"></div><div class="meta"><strong>Lima</strong>#B4C42C<br>Pantone 583 C</div></div>
+      <div class="swatch"><div class="chip" style="background:#195855"></div><div class="meta"><strong>Deep Teal</strong>#195855<br>Pantone 626 C</div></div>
+      <div class="swatch"><div class="chip" style="background:#00AEAC"></div><div class="meta"><strong>Cian</strong>#00AEAC<br>Pantone 326 C</div></div>
+      <div class="swatch"><div class="chip" style="background:#FBBB28"></div><div class="meta"><strong>Amarillo</strong>#FBBB28<br>Pantone 1235 C</div></div>
+      <div class="swatch"><div class="chip" style="background:#E9901E"></div><div class="meta"><strong>Naranja</strong>#E9901E<br>Pantone 715 C</div></div>
+    </div>
+
+    <h2>Tipografía y marca</h2>
+    <div class="note">
+      Montserrat autoalojada (WOFF2) para títulos y texto corrido. Logo positivo sobre fondos claros, logo blanco sobre azul institucional, escudo como favicon y marca compacta. Sin recolorear, deformar ni aplicar sombras. Pie institucional: “Vigilada por el Ministerio de Educación Nacional · I.U. Colegio Mayor de Antioquia”.
+    </div>
+
+    <h2>Autenticación</h2>
+    <div class="grid">
+      <figure><img src="screens/00-login-desktop.png" alt="Login escritorio"><figcaption>Login · panel institucional + formulario</figcaption></figure>
+      <figure><img src="screens/00-signup-desktop.png" alt="Registro escritorio"><figcaption>Registro · mismo lenguaje visual</figcaption></figure>
+      <figure><img src="screens/00-login-mobile.png" alt="Login móvil"><figcaption>Login · móvil</figcaption></figure>
+    </div>
+
+    <h2>Aplicación</h2>
+    <div class="grid">
+      <figure><img src="screens/01-dashboard.png" alt="Dashboard"><figcaption>Dashboard · índice de salud, KPIs y evaluaciones recientes</figcaption></figure>
+      <figure><img src="screens/11-dashboard-mobile.png" alt="Dashboard móvil"><figcaption>Dashboard · móvil con bottom nav</figcaption></figure>
+      <figure><img src="screens/02-results.png" alt="Resultados"><figcaption>Resultados · gauge, desglose PA/PO y gráficas de marca</figcaption></figure>
+      <figure><img src="screens/03-action-plans.png" alt="Plan de acción"><figcaption>Plan de acción · tabla editable y estados</figcaption></figure>
+      <figure><img src="screens/04-history.png" alt="Historial"><figcaption>Historial · filtros, búsqueda y paginación</figcaption></figure>
+      <figure><img src="screens/05-benchmarking.png" alt="Benchmarking"><figcaption>Benchmarking · evolución y promedio de industria</figcaption></figure>
+      <figure><img src="screens/06-evaluate.png" alt="Nueva evaluación"><figcaption>Nueva evaluación · selección de tipo</figcaption></figure>
+      <figure><img src="screens/07-wizard.png" alt="Asistente de evaluación"><figcaption>Asistente · progreso PA/PO</figcaption></figure>
+      <figure><img src="screens/08-settings.png" alt="Configuración"><figcaption>Configuración · notificaciones, cuentas y marca</figcaption></figure>
+      <figure><img src="screens/09-schedules.png" alt="Programación"><figcaption>Programación · recordatorios</figcaption></figure>
+      <figure><img src="screens/10-compare.png" alt="Comparación"><figcaption>Comparación entre evaluaciones</figcaption></figure>
+    </div>
+  </main>
+  <footer>Vigilada por el Ministerio de Educación Nacional · I.U. Colegio Mayor de Antioquia</footer>
+</body>
+</html>

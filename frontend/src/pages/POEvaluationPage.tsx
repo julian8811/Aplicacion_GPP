@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useRef } from 'react'
 import { useMatrices } from '@/hooks/useApi'
 import { SliderQuestion } from '@/components/shared/SliderQuestion'
 import { useDraftStore } from '@/store/draftStore'
@@ -19,31 +19,36 @@ interface POMatrix {
   [aspect: string]: POAspect
 }
 
+type RatingValues = Record<string, Record<string, number>>
+
+export interface POEvaluationPageProps {
+  values?: RatingValues
+  onChange?: (values: RatingValues) => void
+}
+
 const ASPECT_LABELS: Record<string, string> = {
   'LOGÍSTICA DE COMPRAS': 'Logística de Compras',
   'GESTIÓN DE PRODUCCIÓN': 'Gestión de Producción',
   'LOGÍSTICA EXTERNA': 'Logística Externa',
 }
 
-export function POEvaluationPage() {
+export function POEvaluationPage({ values: controlledValues, onChange }: POEvaluationPageProps = {}) {
   const { data: matrices, isLoading, error } = useMatrices()
-  const [values, setValues] = useState<Record<string, Record<string, number>>>({})
+  const [internalValues, setInternalValues] = useState<RatingValues>({})
   const [lastSaved, setLastSaved] = useState<Date | null>(null)
   const { poDraft, setPODraft } = useDraftStore()
+  const initializedRef = useRef(false)
 
-  // Load draft on mount
-  useEffect(() => {
-    if (Object.keys(poDraft).length > 0) {
-      setValues(poDraft)
-    }
-  }, [poDraft])
+  const isControlled = controlledValues !== undefined && onChange !== undefined
+  const values = isControlled ? controlledValues! : internalValues
 
-  // Initialize empty values when matrices load
+  // Initialize standalone mode from draft + matrix
   useEffect(() => {
+    if (isControlled || initializedRef.current) return
     if (matrices?.PO) {
       const po = matrices.PO as POMatrix
-      const initialValues: Record<string, Record<string, number>> = {}
-      
+      const initialValues: RatingValues = {}
+
       Object.keys(po).forEach(aspect => {
         initialValues[aspect] = {}
         Object.keys(po[aspect]).forEach(category => {
@@ -52,15 +57,15 @@ export function POEvaluationPage() {
           })
         })
       })
-      
-      if (Object.keys(poDraft).length === 0) {
-        setValues(initialValues)
-      }
-    }
-  }, [matrices, poDraft])
 
-  // Auto-save every 30 seconds
+      setInternalValues(initialValues)
+      initializedRef.current = true
+    }
+  }, [matrices, isControlled, poDraft])
+
+  // Auto-save every 30 seconds in standalone mode
   useEffect(() => {
+    if (isControlled) return
     const interval = setInterval(() => {
       if (Object.keys(values).length > 0) {
         setPODraft(values)
@@ -69,17 +74,23 @@ export function POEvaluationPage() {
     }, 30000)
 
     return () => clearInterval(interval)
-  }, [values, setPODraft])
+  }, [isControlled, values, setPODraft])
 
   const handleValueChange = useCallback((aspect: string, questionId: string, value: number) => {
-    setValues(prev => ({
-      ...prev,
+    const nextValues: RatingValues = {
+      ...values,
       [aspect]: {
-        ...prev[aspect],
+        ...values[aspect],
         [questionId]: value
       }
-    }))
-  }, [])
+    }
+
+    if (isControlled) {
+      onChange!(nextValues)
+    } else {
+      setInternalValues(nextValues)
+    }
+  }, [values, isControlled, onChange])
 
   const formatTime = (date: Date) => {
     return date.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })
@@ -126,7 +137,7 @@ export function POEvaluationPage() {
           <h1 className="text-2xl font-bold text-foreground">Proceso Operativo (PO)</h1>
           <p className="text-muted-foreground mt-1">Evalúa cada aspecto del proceso operativo</p>
         </div>
-        {lastSaved && (
+        {!isControlled && lastSaved && (
           <Badge variant="success">
             Guardado: {formatTime(lastSaved)}
           </Badge>
@@ -135,7 +146,7 @@ export function POEvaluationPage() {
 
       {Object.entries(po).map(([aspect, categories]) => {
         const aspectLabel = ASPECT_LABELS[aspect] || aspect
-        
+
         return (
           <Card key={aspect}>
             <CardHeader>

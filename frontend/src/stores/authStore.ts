@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { User, Session } from '@supabase/supabase-js'
+import { clearClientState } from '@/lib/clientState'
 
 interface AuthState {
   user: User | null
@@ -30,14 +31,17 @@ export const useAuthStore = create<AuthState>()(
         })
       },
 
-      setGuestMode: (isGuest) => set({ isGuest }),
+      setGuestMode: (isGuest) => set(isGuest ? { isGuest, isLoading: false } : { isGuest }),
 
-      reset: () => set({
-        user: null,
-        session: null,
-        isLoading: false,
-        isGuest: false
-      })
+      reset: () => {
+        clearClientState()
+        set({
+          user: null,
+          session: null,
+          isLoading: false,
+          isGuest: false
+        })
+      }
     }),
     {
       name: 'gpp-auth',

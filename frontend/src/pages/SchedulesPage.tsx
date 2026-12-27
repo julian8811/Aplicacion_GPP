@@ -5,7 +5,7 @@ import { Badge } from '@/components/ui/Badge'
 import { Switch } from '@/components/ui/Switch'
 import { useSchedules, useCreateSchedule, useUpdateSchedule, useDeleteSchedule, useTriggerSchedule, Schedule } from '@/hooks/useSchedules'
 import { Skeleton } from '@/components/shared/Skeleton'
-import { formatDate } from '@/lib/utils'
+import { formatDate, toLocalDateTimeInput } from '@/lib/utils'
 import { Plus, Calendar, Trash2, Play, Edit2 } from 'lucide-react'
 import { toast } from '@/lib/toast'
 
@@ -35,7 +35,7 @@ function ScheduleForm({
   const [name, setName] = useState(schedule?.name || '')
   const [frequency, setFrequency] = useState<Schedule['frequency']>(schedule?.frequency || 'quarterly')
   const [nextDue, setNextDue] = useState(
-    schedule?.next_due ? new Date(schedule.next_due).toISOString().slice(0, 16) : ''
+    toLocalDateTimeInput(schedule?.next_due)
   )
   const [reminderDays, setReminderDays] = useState(schedule?.reminder_days_before || 7)
 

@@ -6,17 +6,11 @@ import { useQuery } from '@tanstack/react-query'
 import { useActionPlans } from '@/hooks/useApi'
 import { useActionPlanStats } from '@/hooks/useActionPlanStats'
 import { ClipboardList, Eye, PlusCircle } from 'lucide-react'
-import { formatDate } from '@/lib/utils'
+import { formatDate, formatShortDate } from '@/lib/utils'
 import { Skeleton } from '@/components/shared/Skeleton'
 import { BRAND } from '@/lib/brand'
 
 const ASPECT_BAR_COLORS = [BRAND.navy, BRAND.teal, BRAND.cyan, BRAND.lime, BRAND.yellow, BRAND.orange]
-
-function formatShortDate(date: string | Date) {
-  return new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short', year: 'numeric' })
-    .format(new Date(date))
-    .replace('.', '')
-}
 
 function scorePillClasses(pct: number) {
   if (pct >= 75) return 'bg-colmayor-teal-50 text-colmayor-teal-700'

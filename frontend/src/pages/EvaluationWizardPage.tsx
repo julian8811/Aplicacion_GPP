@@ -1,6 +1,12 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { useMatrices, useCalculateResults, useUpdateEvaluation } from '@/hooks/useApi'
+import {
+  useMatrices,
+  useCalculateResults,
+  useUpdateEvaluation,
+  useCreateEvaluation,
+  useEvaluation,
+} from '@/hooks/useApi'
 import { useTemplate } from '@/hooks/useTemplates'
 import { useDraftStore } from '@/store/draftStore'
 import { PAEvaluationPage } from './PAEvaluationPage'
@@ -13,6 +19,8 @@ import { toast } from '@/lib/toast'
 import { FileUp } from 'lucide-react'
 
 type Step = 'pa' | 'po' | 'review'
+type WizardType = 'pa_only' | 'po_only' | 'both'
+type RatingValues = Record<string, Record<string, number>>
 
 const STEPS: { id: Step; label: string; description: string }[] = [
   { id: 'pa', label: 'Proceso Administrativo', description: 'PA' },
@@ -38,154 +46,222 @@ interface MatrixData {
   PO: any
 }
 
+function buildMatrixValues(matrix: any, seed: RatingValues = {}): RatingValues {
+  const values: RatingValues = {}
+  if (!matrix) return values
+
+  Object.keys(matrix).forEach((aspect) => {
+    values[aspect] = {}
+    const categories = matrix[aspect] || {}
+    Object.keys(categories).forEach((category) => {
+      const questions = categories[category] || []
+      questions.forEach((q: any) => {
+        const seeded = seed?.[aspect]?.[q.id]
+        values[aspect][q.id] = typeof seeded === 'number' ? seeded : 0
+      })
+    })
+  })
+
+  return values
+}
+
+function hasAnyValue(values: RatingValues | undefined | null): boolean {
+  return !!values && Object.keys(values).length > 0
+}
+
 export function EvaluationWizardPage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const evaluationId = searchParams.get('id') || ''
   const templateId = searchParams.get('template_id') || ''
-  const { data: matrices, isLoading } = useMatrices()
-  const { data: template } = useTemplate(templateId)
+  const typeParam = searchParams.get('type')
+  const evaluationType: WizardType =
+    typeParam === 'pa_only' || typeParam === 'po_only' ? typeParam : 'both'
+
+  const includePA = evaluationType !== 'po_only'
+  const includePO = evaluationType !== 'pa_only'
+
+  const { data: matrices, isLoading: matricesLoading } = useMatrices()
+  const { data: template, isLoading: templateLoading } = useTemplate(templateId)
+  const { data: existingEvaluation, isLoading: evaluationLoading } = useEvaluation(evaluationId)
   const calculateResults = useCalculateResults()
   const updateEvaluation = useUpdateEvaluation()
-  const { paDraft, poDraft, setPADraft, setPODraft, clearDrafts } = useDraftStore()
-  
-  const [currentStep, setCurrentStep] = useState<Step>('pa')
-  const [paValues, setPaValues] = useState<Record<string, Record<string, number>>>({})
-  const [poValues, setPoValues] = useState<Record<string, Record<string, number>>>({})
+  const createEvaluation = useCreateEvaluation()
+  const { setPADraft, setPODraft, clearDrafts } = useDraftStore()
+
+  const availableSteps = useMemo(
+    () =>
+      STEPS.filter(
+        (step) =>
+          step.id === 'review' ||
+          (step.id === 'pa' && includePA) ||
+          (step.id === 'po' && includePO)
+      ),
+    [includePA, includePO]
+  )
+
+  const [currentStep, setCurrentStep] = useState<Step>(() =>
+    evaluationType === 'po_only' ? 'po' : 'pa'
+  )
+  const [paValues, setPaValues] = useState<RatingValues>({})
+  const [poValues, setPoValues] = useState<RatingValues>({})
   const [lastSaved, setLastSaved] = useState<Date | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>(templateId)
+  const initializedRef = useRef<string | null>(null)
+  const templateNotifiedRef = useRef(false)
 
-  // Load template data if template_id is present
+  // Keep current step valid for pa_only / po_only flows
   useEffect(() => {
-    if (template && template.pa_config && template.po_config) {
-      const paQuestions = template.pa_config.questions || {}
-      const poQuestions = template.po_config.questions || {}
-      
-      if (Object.keys(paQuestions).length > 0) {
-        setPaValues(paQuestions)
-        setPADraft(paQuestions)
-      }
-      if (Object.keys(poQuestions).length > 0) {
-        setPoValues(poQuestions)
-        setPODraft(poQuestions)
-      }
-      
-      setSelectedTemplateId(template.id)
+    if (!availableSteps.some((step) => step.id === currentStep) && availableSteps.length > 0) {
+      setCurrentStep(availableSteps[0].id)
+    }
+  }, [availableSteps, currentStep])
+
+  // Notify when the selected template finishes loading
+  useEffect(() => {
+    if (!template) return
+    setSelectedTemplateId(template.id)
+    if (!templateNotifiedRef.current) {
+      templateNotifiedRef.current = true
       toast.success(`Plantilla "${template.name}" cargada`)
     }
-  }, [template, setPADraft, setPODraft])
+  }, [template])
 
-  // Initialize from draft store
+  // Initialize live values once matrices + template/evaluation are available
   useEffect(() => {
-    if (Object.keys(paDraft).length > 0) {
-      setPaValues(paDraft)
+    if (!matrices) return
+    if (templateId && templateLoading) return
+    if (evaluationId && evaluationLoading) return
+    if (evaluationId && existingEvaluation === undefined && evaluationLoading) return
+
+    const initKey = [
+      evaluationId,
+      templateId,
+      evaluationType,
+      template?.id || '',
+      existingEvaluation?.id || '',
+    ].join('|')
+    if (initializedRef.current === initKey) return
+    initializedRef.current = initKey
+
+    const matrixData = matrices as MatrixData
+    const draftState = useDraftStore.getState()
+    const existingPa = (existingEvaluation as any)?.evaluaciones_pa as RatingValues | undefined
+    const existingPo = (existingEvaluation as any)?.evaluaciones_po as RatingValues | undefined
+    const templatePa = (template as any)?.pa_config?.questions as RatingValues | undefined
+    const templatePo = (template as any)?.po_config?.questions as RatingValues | undefined
+
+    if (includePA) {
+      let seed: RatingValues = {}
+      if (hasAnyValue(existingPa)) seed = existingPa!
+      else if (hasAnyValue(templatePa)) seed = templatePa!
+      else if (hasAnyValue(draftState.paDraft)) seed = draftState.paDraft
+
+      const initialPA = buildMatrixValues(matrixData.PA, seed)
+      setPaValues(initialPA)
+      if (hasAnyValue(seed)) setPADraft(initialPA)
+    } else {
+      setPaValues({})
     }
-    if (Object.keys(poDraft).length > 0) {
-      setPoValues(poDraft)
+
+    if (includePO) {
+      let seed: RatingValues = {}
+      if (hasAnyValue(existingPo)) seed = existingPo!
+      else if (hasAnyValue(templatePo)) seed = templatePo!
+      else if (hasAnyValue(draftState.poDraft)) seed = draftState.poDraft
+
+      const initialPO = buildMatrixValues(matrixData.PO, seed)
+      setPoValues(initialPO)
+      if (hasAnyValue(seed)) setPODraft(initialPO)
+    } else {
+      setPoValues({})
     }
-  }, [paDraft, poDraft])
+  }, [
+    matrices,
+    template,
+    templateId,
+    templateLoading,
+    existingEvaluation,
+    evaluationId,
+    evaluationLoading,
+    evaluationType,
+    includePA,
+    includePO,
+    setPADraft,
+    setPODraft,
+  ])
 
-  // Initialize empty values when matrices load
-  useEffect(() => {
-    if (matrices) {
-      const matrixData = matrices as MatrixData
-      
-      if (matrixData.PA && Object.keys(paDraft).length === 0) {
-        const initialPA: Record<string, Record<string, number>> = {}
-        Object.keys(matrixData.PA).forEach(aspect => {
-          initialPA[aspect] = {}
-          Object.keys(matrixData.PA[aspect]).forEach(category => {
-            matrixData.PA[aspect][category]?.forEach((q: any) => {
-              initialPA[aspect][q.id] = 0
-            })
-          })
-        })
-        setPaValues(initialPA)
-      }
-      
-      if (matrixData.PO && Object.keys(poDraft).length === 0) {
-        const initialPO: Record<string, Record<string, number>> = {}
-        Object.keys(matrixData.PO).forEach(aspect => {
-          initialPO[aspect] = {}
-          Object.keys(matrixData.PO[aspect]).forEach(category => {
-            matrixData.PO[aspect][category]?.forEach((q: any) => {
-              initialPO[aspect][q.id] = 0
-            })
-          })
-        })
-        setPoValues(initialPO)
-      }
-    }
-  }, [matrices, paDraft, poDraft])
+  const currentStepIndex = availableSteps.findIndex((s) => s.id === currentStep)
 
-  // Auto-save every 30 seconds
-  useEffect(() => {
-    const interval = setInterval(() => {
-      if (currentStep === 'pa' && Object.keys(paValues).length > 0) {
-        setPADraft(paValues)
-        setLastSaved(new Date())
-      } else if (currentStep === 'po' && Object.keys(poValues).length > 0) {
-        setPODraft(poValues)
-        setLastSaved(new Date())
-      }
-    }, 30000)
+  const handlePAChange = useCallback((next: RatingValues) => {
+    setPaValues(next)
+    setPADraft(next)
+    setLastSaved(new Date())
+  }, [setPADraft])
 
-    return () => clearInterval(interval)
-  }, [currentStep, paValues, poValues, setPADraft, setPODraft])
-
-  const currentStepIndex = STEPS.findIndex(s => s.id === currentStep)
+  const handlePOChange = useCallback((next: RatingValues) => {
+    setPoValues(next)
+    setPODraft(next)
+    setLastSaved(new Date())
+  }, [setPODraft])
 
   const handleNext = useCallback(() => {
-    // Save current step data
-    if (currentStep === 'pa') {
+    if (currentStep === 'pa' && includePA) {
       setPADraft(paValues)
-    } else if (currentStep === 'po') {
+    } else if (currentStep === 'po' && includePO) {
       setPODraft(poValues)
     }
-    
-    const nextIndex = currentStepIndex + 1
-    if (nextIndex < STEPS.length) {
-      setCurrentStep(STEPS[nextIndex].id)
+
+    const nextStep = availableSteps[currentStepIndex + 1]
+    if (nextStep) {
+      setCurrentStep(nextStep.id)
     }
-  }, [currentStep, currentStepIndex, paValues, poValues, setPADraft, setPODraft])
+  }, [currentStep, currentStepIndex, availableSteps, paValues, poValues, includePA, includePO, setPADraft, setPODraft])
 
   const handleBack = useCallback(() => {
-    const prevIndex = currentStepIndex - 1
-    if (prevIndex >= 0) {
-      setCurrentStep(STEPS[prevIndex].id)
+    const prevStep = availableSteps[currentStepIndex - 1]
+    if (prevStep) {
+      setCurrentStep(prevStep.id)
     }
-  }, [currentStepIndex])
+  }, [availableSteps, currentStepIndex])
 
   const handleSubmit = async () => {
-    if (!evaluationId) {
-      toast.error('No se encontró el ID de la evaluación')
-      return
-    }
-    
+    if (isSubmitting) return
+
     setIsSubmitting(true)
     try {
-      // Calculate results
+      const evalsPa = includePA ? paValues : {}
+      const evalsPo = includePO ? poValues : {}
+
+      // Calculate results using only the selected half(es)
       const results = await calculateResults.mutateAsync({
-        evals_pa: paValues,
-        evals_po: poValues,
+        evals_pa: evalsPa,
+        evals_po: evalsPo,
       })
-      
-      // Save results to evaluation
-      await updateEvaluation.mutateAsync({
-        id: evaluationId,
+
+      const payload: Record<string, any> = {
         general_pct: results.general_pct,
-        pa_pct: results.pa_pct,
-        po_pct: results.po_pct,
-        evaluaciones_pa: paValues,
-        evaluaciones_po: poValues,
-      })
-      
-      // Clear drafts after successful submit
+        pa_pct: includePA ? results.pa_pct : 0,
+        po_pct: includePO ? results.po_pct : 0,
+      }
+      if (includePA) payload.evaluaciones_pa = paValues
+      if (includePO) payload.evaluaciones_po = poValues
+
+      let savedId = evaluationId
+      if (savedId) {
+        await updateEvaluation.mutateAsync({ id: savedId, ...payload })
+      } else {
+        // Template / blank flows have no id yet: create the evaluation on submit.
+        const created = await createEvaluation.mutateAsync(payload)
+        savedId = created?.id
+        if (!savedId) {
+          throw new Error('La evaluación creada no devolvió un ID')
+        }
+      }
+
       clearDrafts()
-      
-      // Navigate to results with evaluation ID
-      navigate(`/results/${evaluationId}`)
+      navigate(`/results/${savedId}`)
     } catch (error) {
       console.error('Error saving results:', error)
       toast.error('Error al guardar los resultados')
@@ -196,11 +272,11 @@ export function EvaluationWizardPage() {
   // Save draft to file using browser File API
   const handleSaveDraft = useCallback(() => {
     const draftData = {
-      paValues,
-      poValues,
+      paValues: includePA ? paValues : {},
+      poValues: includePO ? poValues : {},
       fecha: new Date().toISOString(),
     }
-    
+
     const blob = new Blob([JSON.stringify(draftData, null, 2)], { type: 'application/json' })
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
@@ -210,30 +286,30 @@ export function EvaluationWizardPage() {
     link.click()
     document.body.removeChild(link)
     URL.revokeObjectURL(url)
-    
+
     setLastSaved(new Date())
-  }, [paValues, poValues])
+  }, [paValues, poValues, includePA, includePO])
 
   // Load draft from file using browser File API
   const handleLoadDraft = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
     if (!file) return
-    
+
     const reader = new FileReader()
     reader.onload = (e) => {
       try {
         const content = e.target?.result as string
         const draftData = JSON.parse(content)
-        
-        if (draftData.paValues) {
+
+        if (includePA && draftData.paValues) {
           setPaValues(draftData.paValues)
           setPADraft(draftData.paValues)
         }
-        if (draftData.poValues) {
+        if (includePO && draftData.poValues) {
           setPoValues(draftData.poValues)
           setPODraft(draftData.poValues)
         }
-        
+
         setLastSaved(new Date())
       } catch (error) {
         console.error('Error loading draft:', error)
@@ -241,10 +317,10 @@ export function EvaluationWizardPage() {
       }
     }
     reader.readAsText(file)
-    
+
     // Reset input so same file can be loaded again
     event.target.value = ''
-  }, [setPADraft, setPODraft])
+  }, [setPADraft, setPODraft, includePA, includePO])
 
   const formatTime = (date: Date) => {
     return date.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })
@@ -256,7 +332,7 @@ export function EvaluationWizardPage() {
     return 'pending'
   }
 
-  const countQuestionsAnswered = (values: Record<string, Record<string, number>>) => {
+  const countQuestionsAnswered = (values: RatingValues) => {
     let answered = 0
     let total = 0
     Object.values(values).forEach(aspect => {
@@ -268,7 +344,7 @@ export function EvaluationWizardPage() {
     return { answered, total }
   }
 
-  if (isLoading) {
+  if (matricesLoading || (templateId && templateLoading) || (evaluationId && evaluationLoading)) {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
         <div className="text-center">
@@ -300,9 +376,9 @@ export function EvaluationWizardPage() {
               )}
             </div>
           </div>
-          
+
           <div className="flex items-center justify-between">
-            {STEPS.map((step, index) => {
+            {availableSteps.map((step, index) => {
               const status = getStepStatus(index)
               return (
                 <div key={step.id} className="flex items-center">
@@ -330,7 +406,7 @@ export function EvaluationWizardPage() {
                       {step.label}
                     </span>
                   </div>
-                  {index < STEPS.length - 1 && (
+                  {index < availableSteps.length - 1 && (
                     <div className={cn(
                       "w-20 h-1 mx-2 rounded",
                       status === 'completed' ? "bg-colmayor-teal" : "bg-colmayor-navy-100"
@@ -370,16 +446,18 @@ export function EvaluationWizardPage() {
 
       {/* Step Content */}
       <div className="min-h-[500px]">
-        {currentStep === 'pa' && (
-          <PAEvaluationPage />
+        {currentStep === 'pa' && includePA && (
+          <PAEvaluationPage values={paValues} onChange={handlePAChange} />
         )}
-        {currentStep === 'po' && (
-          <POEvaluationPage />
+        {currentStep === 'po' && includePO && (
+          <POEvaluationPage values={poValues} onChange={handlePOChange} />
         )}
         {currentStep === 'review' && (
           <ReviewStep
             paValues={paValues}
             poValues={poValues}
+            includePA={includePA}
+            includePO={includePO}
             onSaveDraft={handleSaveDraft}
             onLoadDraft={handleLoadDraft}
           />
@@ -391,11 +469,11 @@ export function EvaluationWizardPage() {
         <Button
           variant="outline"
           onClick={handleBack}
-          disabled={currentStepIndex === 0}
+          disabled={currentStepIndex <= 0}
         >
           ← Anterior
         </Button>
-        
+
         {currentStep === 'review' ? (
           <Button
             variant="default"
@@ -420,17 +498,19 @@ export function EvaluationWizardPage() {
 
 // Review Step Component
 interface ReviewStepProps {
-  paValues: Record<string, Record<string, number>>
-  poValues: Record<string, Record<string, number>>
+  paValues: RatingValues
+  poValues: RatingValues
+  includePA: boolean
+  includePO: boolean
   onSaveDraft?: () => void
   onLoadDraft?: (event: React.ChangeEvent<HTMLInputElement>) => void
 }
 
-function ReviewStep({ paValues, poValues, onSaveDraft, onLoadDraft }: ReviewStepProps) {
+function ReviewStep({ paValues, poValues, includePA, includePO, onSaveDraft, onLoadDraft }: ReviewStepProps) {
   const paAspects = Object.keys(paValues)
   const poAspects = Object.keys(poValues)
 
-  const calculateAspectAverage = (values: Record<string, Record<string, number>>, aspect: string) => {
+  const calculateAspectAverage = (values: RatingValues, aspect: string) => {
     const aspectValues = Object.values(values[aspect] || {})
     if (aspectValues.length === 0) return 0
     const sum = aspectValues.reduce((a, b) => a + b, 0)
@@ -447,43 +527,47 @@ function ReviewStep({ paValues, poValues, onSaveDraft, onLoadDraft }: ReviewStep
           </p>
 
           <div className="space-y-6">
-            <div>
-              <h3 className="text-lg font-semibold mb-3 flex items-center gap-2">
-                <span className="w-8 h-8 bg-primary/10 text-primary rounded-full flex items-center justify-center text-sm font-bold">PA</span>
-                Proceso Administrativo
-              </h3>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                {paAspects.map(aspect => {
-                  const avg = calculateAspectAverage(paValues, aspect)
-                  const label = ASPECT_LABELS_PA[aspect] || aspect
-                  return (
-                    <div key={aspect} className="bg-secondary border border-border/60 p-4 rounded-lg text-center">
-                      <p className="text-sm text-muted-foreground mb-1">{label}</p>
-                      <p className="text-2xl font-bold text-foreground">{avg}%</p>
-                    </div>
-                  )
-                })}
+            {includePA && (
+              <div>
+                <h3 className="text-lg font-semibold mb-3 flex items-center gap-2">
+                  <span className="w-8 h-8 bg-primary/10 text-primary rounded-full flex items-center justify-center text-sm font-bold">PA</span>
+                  Proceso Administrativo
+                </h3>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  {paAspects.map(aspect => {
+                    const avg = calculateAspectAverage(paValues, aspect)
+                    const label = ASPECT_LABELS_PA[aspect] || aspect
+                    return (
+                      <div key={aspect} className="bg-secondary border border-border/60 p-4 rounded-lg text-center">
+                        <p className="text-sm text-muted-foreground mb-1">{label}</p>
+                        <p className="text-2xl font-bold text-foreground">{avg}%</p>
+                      </div>
+                    )
+                  })}
+                </div>
               </div>
-            </div>
+            )}
 
-            <div>
-              <h3 className="text-lg font-semibold mb-3 flex items-center gap-2">
-                <span className="w-8 h-8 bg-success/10 text-success rounded-full flex items-center justify-center text-sm font-bold">PO</span>
-                Proceso Operativo
-              </h3>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                {poAspects.map(aspect => {
-                  const avg = calculateAspectAverage(poValues, aspect)
-                  const label = ASPECT_LABELS_PO[aspect] || aspect
-                  return (
-                    <div key={aspect} className="bg-secondary border border-border/60 p-4 rounded-lg text-center">
-                      <p className="text-sm text-muted-foreground mb-1">{label}</p>
-                      <p className="text-2xl font-bold text-foreground">{avg}%</p>
-                    </div>
-                  )
-                })}
+            {includePO && (
+              <div>
+                <h3 className="text-lg font-semibold mb-3 flex items-center gap-2">
+                  <span className="w-8 h-8 bg-success/10 text-success rounded-full flex items-center justify-center text-sm font-bold">PO</span>
+                  Proceso Operativo
+                </h3>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  {poAspects.map(aspect => {
+                    const avg = calculateAspectAverage(poValues, aspect)
+                    const label = ASPECT_LABELS_PO[aspect] || aspect
+                    return (
+                      <div key={aspect} className="bg-secondary border border-border/60 p-4 rounded-lg text-center">
+                        <p className="text-sm text-muted-foreground mb-1">{label}</p>
+                        <p className="text-2xl font-bold text-foreground">{avg}%</p>
+                      </div>
+                    )
+                  })}
+                </div>
               </div>
-            </div>
+            )}
 
             {/* Draft Actions */}
             <div className="flex gap-4 pt-4 border-t border-border">

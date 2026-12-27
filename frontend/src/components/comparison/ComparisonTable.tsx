@@ -9,7 +9,7 @@ interface ComparisonTableProps {
     eval_a_value: number
     eval_b_value: number
     delta: number
-    delta_pct: number
+    delta_pct: number | null
   }>
   evalALabel?: string
   evalBLabel?: string
@@ -51,7 +51,9 @@ export function ComparisonTable({ title, data, evalALabel = "Eval A", evalBLabel
                       variant={row.delta > 0 ? "success" : row.delta < 0 ? "error" : "secondary"}
                       className="text-xs"
                     >
-                      {row.delta_pct > 0 ? "+" : ""}{row.delta_pct}%
+                      {row.delta_pct === null || row.delta_pct === undefined
+                        ? '—'
+                        : `${row.delta_pct > 0 ? "+" : ""}${row.delta_pct}%`}
                     </Badge>
                   </td>
                 </tr>

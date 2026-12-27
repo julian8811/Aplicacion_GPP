@@ -21,14 +21,14 @@ export interface ComparisonResult {
     eval_a_value: number
     eval_b_value: number
     delta: number
-    delta_pct: number
+    delta_pct: number | null
   }>
   po_comparison: Array<{
     aspect: string
     eval_a_value: number
     eval_b_value: number
     delta: number
-    delta_pct: number
+    delta_pct: number | null
   }>
   overall: {
     eval_a: {

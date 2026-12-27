@@ -15,13 +15,13 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
   const urlParams = new URLSearchParams(location.search)
   const isGuestMode = urlParams.get('mode') === 'guest'
 
-  if (isLoading) {
-    return <PageLoader fullscreen label="Verificando sesión..." />
-  }
-
   // Allow guest mode bypass
   if (isGuestMode || isGuest) {
     return <>{children}</>
+  }
+
+  if (isLoading) {
+    return <PageLoader fullscreen label="Verificando sesión..." />
   }
 
   // Require authentication

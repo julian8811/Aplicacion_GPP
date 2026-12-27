@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/Input'
 import { useActionPlans, useCreateActionPlan, useUpdateActionPlan, useDeleteActionPlan, useRecommendations } from '@/hooks/useApi'
 import { Trash2, Plus, X, Check, ChevronDown, AlertCircle, Wand2 } from 'lucide-react'
 import { toast } from '@/lib/toast'
-import { cn } from '@/lib/utils'
+import { cn, parseLocalDate } from '@/lib/utils'
 
 type ActionPlan = {
   id: string
@@ -134,7 +134,10 @@ function EditableCell({
   
   return (
     <div 
-      onClick={() => setEditing(true)}
+      onClick={() => {
+        setTempValue(value)
+        setEditing(true)
+      }}
       className="px-2 py-1 text-sm cursor-pointer hover:bg-secondary/50 rounded transition-colors min-h-[44px] flex items-center"
     >
       {value || <span className="text-muted-foreground italic">{placeholder}</span>}
@@ -342,19 +345,26 @@ export function ActionPlanPage() {
   
   // Sort action plans
   const sortedPlans = [...(actionPlans || [])].sort((a, b) => {
-    let comparison = 0
-    
     if (sortKey === 'status') {
       const statusOrder = { pendiente: 0, en_progreso: 1, completada: 2 }
-      comparison = statusOrder[a.status] - statusOrder[b.status]
-    } else if (sortKey === 'due_date') {
-      if (!a.due_date && !b.due_date) comparison = 0
-      if (!a.due_date) comparison = 1
-      if (!b.due_date) comparison = -1
-      comparison = new Date(a.due_date!).getTime() - new Date(b.due_date!).getTime()
+      const comparison = (statusOrder[a.status] ?? 99) - (statusOrder[b.status] ?? 99)
+      return sortAsc ? comparison : -comparison
     }
-    
-    return sortAsc ? comparison : -comparison
+
+    if (sortKey === 'due_date') {
+      const aTime = a.due_date ? parseLocalDate(a.due_date).getTime() : NaN
+      const bTime = b.due_date ? parseLocalDate(b.due_date).getTime() : NaN
+      const aMissing = Number.isNaN(aTime)
+      const bMissing = Number.isNaN(bTime)
+      // Missing/invalid due dates always go last regardless of sort direction.
+      if (aMissing && bMissing) return 0
+      if (aMissing) return 1
+      if (bMissing) return -1
+      const comparison = aTime - bTime
+      return sortAsc ? comparison : -comparison
+    }
+
+    return 0
   })
   
   const handleSort = (key: SortKey) => {

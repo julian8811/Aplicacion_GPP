@@ -1,8 +1,10 @@
 import { useState, useEffect } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { api } from '@/lib/api'
 import { useAuthStore } from '@/stores/authStore'
+import { toast } from '@/lib/toast'
 import { Bell, Shield, Palette, Save, Check, Upload, Image as ImageIcon } from 'lucide-react'
 import { BrandingPreview } from '@/components/settings/BrandingPreview'
 
@@ -19,7 +21,8 @@ interface BrandingSettings {
 }
 
 export function SettingsPage() {
-  const { user } = useAuthStore()
+  const { user, isGuest } = useAuthStore()
+  const queryClient = useQueryClient()
   const [preferences, setPreferences] = useState<NotificationPreferences>({
     action_plan_reminders: true,
     weekly_summary: true,
@@ -38,12 +41,14 @@ export function SettingsPage() {
   const [brandingSaved, setBrandingSaved] = useState(false)
   const [isUploadingLogo, setIsUploadingLogo] = useState(false)
 
-  // Fetch profile data on mount
+  // Fetch profile and notification preferences on mount
   useEffect(() => {
+    let cancelled = false
+
     async function fetchProfile() {
       try {
         const response = await api.get('/profiles/me')
-        if (response.data) {
+        if (!cancelled && response.data) {
           setEstablishmentName(response.data.establishment_name || '')
           setBranding(prev => ({
             ...prev,
@@ -56,7 +61,28 @@ export function SettingsPage() {
         console.error('Failed to fetch profile:', error)
       }
     }
+
+    async function fetchPreferences() {
+      try {
+        const response = await api.get('/notifications/preferences')
+        if (!cancelled && response.data) {
+          setPreferences({
+            action_plan_reminders: response.data.action_plan_reminders ?? true,
+            weekly_summary: response.data.weekly_summary ?? true,
+            marketing: response.data.marketing ?? false,
+          })
+        }
+      } catch (error) {
+        console.error('Failed to fetch notification preferences:', error)
+      }
+    }
+
     fetchProfile()
+    fetchPreferences()
+
+    return () => {
+      cancelled = true
+    }
   }, [])
 
   const handleGoogleConnect = () => {
@@ -69,7 +95,7 @@ export function SettingsPage() {
   }
 
   const handleSavePreferences = async () => {
-    if (!user) return
+    if (!user && !isGuest) return
 
     setIsLoading(true)
     setSaved(false)
@@ -77,9 +103,11 @@ export function SettingsPage() {
     try {
       await api.put('/notifications/preferences', preferences)
       setSaved(true)
+      toast.success('Preferencias guardadas')
       setTimeout(() => setSaved(false), 3000)
     } catch (error) {
       console.error('Failed to save preferences:', error)
+      toast.error('Error al guardar las preferencias')
     } finally {
       setIsLoading(false)
     }
@@ -123,7 +151,7 @@ export function SettingsPage() {
   }
 
   const handleSaveBranding = async () => {
-    if (!user) return
+    if (!user && !isGuest) return
 
     setIsLoading(true)
     setBrandingSaved(false)
@@ -135,10 +163,14 @@ export function SettingsPage() {
         primary_color: branding.primary_color,
         footer_text: branding.footer_text,
       })
+      queryClient.invalidateQueries({ queryKey: ['profile'] })
+      queryClient.invalidateQueries({ queryKey: ['profiles'] })
       setBrandingSaved(true)
+      toast.success('Marca actualizada')
       setTimeout(() => setBrandingSaved(false), 3000)
     } catch (error) {
       console.error('Failed to save branding:', error)
+      toast.error('Error al guardar la marca')
     } finally {
       setIsLoading(false)
     }

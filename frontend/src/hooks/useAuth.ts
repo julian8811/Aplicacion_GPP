@@ -1,6 +1,7 @@
 import { useEffect, useCallback } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useAuthStore } from '@/stores/authStore'
+import { clearClientState } from '@/lib/clientState'
 
 export function useAuth() {
   const {
@@ -13,15 +14,17 @@ export function useAuth() {
     reset
   } = useAuthStore()
 
-  // Check for guest mode from URL
+  // Check for guest mode from URL (or a previously persisted guest session)
   const checkGuestMode = useCallback(() => {
+    let guestFromUrl = false
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search)
-      const guestMode = params.get('mode') === 'guest'
-      setGuestMode(guestMode)
-      return guestMode
+      guestFromUrl = params.get('mode') === 'guest'
     }
-    return false
+    if (guestFromUrl) {
+      setGuestMode(true)
+    }
+    return guestFromUrl || useAuthStore.getState().isGuest
   }, [setGuestMode])
 
   // Login with email/password
@@ -35,6 +38,7 @@ export function useAuth() {
       return { error }
     }
 
+    clearClientState()
     setSession(data.session)
     setGuestMode(false)
     return { error: null }
@@ -60,6 +64,8 @@ export function useAuth() {
       return { error }
     }
 
+    clearClientState()
+
     // If sign up successful but email confirmation needed, session is null
     if (data.session) {
       setSession(data.session)
@@ -71,23 +77,34 @@ export function useAuth() {
 
   // Logout
   const logout = useCallback(async () => {
-    await supabase.auth.signOut()
-    reset()
+    try {
+      await supabase.auth.signOut()
+    } finally {
+      reset()
+    }
   }, [reset])
 
   // Listen for auth state changes
   useEffect(() => {
-    checkGuestMode()
+    const guestMode = checkGuestMode()
 
     const {
       data: { subscription }
     } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === 'SIGNED_IN' && session) {
+      if ((event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') && session) {
         setSession(session)
       } else if (event === 'SIGNED_OUT') {
         reset()
       }
     })
+
+    if (guestMode) {
+      setGuestMode(true)
+      setSession(null)
+      return () => {
+        subscription.unsubscribe()
+      }
+    }
 
     // Initial session check
     supabase.auth.getSession().then(({ data: { session } }) => {
@@ -102,7 +119,7 @@ export function useAuth() {
     return () => {
       subscription.unsubscribe()
     }
-  }, [setSession, reset, checkGuestMode])
+  }, [setSession, reset, checkGuestMode, setGuestMode])
 
   return {
     user,

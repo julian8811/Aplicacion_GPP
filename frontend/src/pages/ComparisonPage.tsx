@@ -4,7 +4,7 @@ import { ComparisonTable } from '@/components/comparison/ComparisonTable'
 import { Skeleton } from '@/components/shared/Skeleton'
 import { useEvaluations } from '@/hooks/useApi'
 import { useComparison } from '@/hooks/useComparison'
-import { formatDate, getScoreColor, cn } from '@/lib/utils'
+import { formatDate, getScoreColor, cn, parseLocalDate } from '@/lib/utils'
 import { ArrowLeftRight, TrendingUp, TrendingDown, Minus } from 'lucide-react'
 
 export function ComparisonPage() {
@@ -19,7 +19,7 @@ export function ComparisonPage() {
   const sortedEvaluations = useMemo(() => {
     if (!evaluations) return []
     return [...evaluations].sort((a, b) => 
-      new Date(b.fecha).getTime() - new Date(a.fecha).getTime()
+      parseLocalDate(b.fecha).getTime() - parseLocalDate(a.fecha).getTime()
     )
   }, [evaluations])
   
@@ -62,7 +62,7 @@ export function ComparisonPage() {
                 <option value="">Seleccionar evaluación...</option>
                 {sortedEvaluations.map(ev => (
                   <option key={ev.id} value={ev.id}>
-                    {formatDate(ev.fecha)} - {ev.general_pct.toFixed(0)}%
+                    {formatDate(ev.fecha)} - {Number(ev.general_pct ?? 0).toFixed(0)}%
                   </option>
                 ))}
               </select>
@@ -79,7 +79,7 @@ export function ComparisonPage() {
                 <option value="">Seleccionar evaluación...</option>
                 {sortedEvaluations.map(ev => (
                   <option key={ev.id} value={ev.id}>
-                    {formatDate(ev.fecha)} - {ev.general_pct.toFixed(0)}%
+                    {formatDate(ev.fecha)} - {Number(ev.general_pct ?? 0).toFixed(0)}%
                   </option>
                 ))}
               </select>
@@ -198,12 +198,22 @@ export function ComparisonPage() {
         </>
       )}
 
-      {!evalAId || !evalBId && (
+      {(!evalAId || !evalBId) && (
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-12">
             <ArrowLeftRight className="w-12 h-12 text-muted-foreground mb-4" />
             <p className="text-muted-foreground text-center">
               Selecciona dos evaluaciones para ver la comparación
+            </p>
+          </CardContent>
+        </Card>
+      )}
+
+      {evalAId && evalBId && !comparisonLoading && !comparison && (
+        <Card>
+          <CardContent className="flex flex-col items-center justify-center py-12">
+            <p className="text-muted-foreground text-center">
+              No se pudo cargar la comparación para las evaluaciones seleccionadas.
             </p>
           </CardContent>
         </Card>

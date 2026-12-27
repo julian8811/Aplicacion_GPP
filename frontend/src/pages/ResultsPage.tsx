@@ -18,7 +18,7 @@ import {
 } from 'recharts'
 import { Download, Plus, ExternalLink, ChevronDown, ChevronUp } from 'lucide-react'
 import { useState } from 'react'
-import { cn, getScoreColor } from '@/lib/utils'
+import { cn, formatDate, getScoreColor, parseLocalDate } from '@/lib/utils'
 import { toast } from '@/lib/toast'
 import { BRAND, CHART_SERIES_PA, CHART_SERIES_PO, getScoreHex } from '@/lib/brand'
 
@@ -254,21 +254,40 @@ export function ResultsPage() {
   const { id: idParam } = useParams<{ id: string }>()
   const [searchParams] = useSearchParams()
   const idFromQuery = searchParams.get('id')
-  const id = idParam || idFromQuery
+  const requestedId = idParam || idFromQuery || ''
 
-  const { data: evaluation, isLoading } = useQuery({
-    queryKey: ['evaluation', id],
+  // When no id is supplied, resolve the latest evaluation.
+  const { data: evaluations, isLoading: evaluationsLoading } = useQuery({
+    queryKey: ['evaluations'],
+    queryFn: async () => {
+      const response = await api.get('/evaluations')
+      return (response.data || []) as Array<{ id: string; fecha: string }>
+    },
+    enabled: !requestedId,
+  })
+
+  const latestEvaluation =
+    evaluations && evaluations.length > 0
+      ? [...evaluations].sort(
+          (a, b) => parseLocalDate(b.fecha).getTime() - parseLocalDate(a.fecha).getTime()
+        )[0]
+      : undefined
+  const id = requestedId || latestEvaluation?.id || ''
+
+  const { data: evaluation, isLoading: evaluationLoading } = useQuery({
+    queryKey: ['evaluations', id],
     queryFn: async () => {
       const response = await api.get(`/evaluations/${id}`)
       return response.data
     },
     enabled: !!id,
+    retry: false,
   })
 
   const { data: actionPlans } = useQuery({
     queryKey: ['action-plans', id],
     queryFn: async () => {
-      const response = await api.get(`/action-plans?evaluation_id=${id}`)
+      const response = await api.get('/action-plans', { params: { evaluation_id: id } })
       return response.data
     },
     enabled: !!id,
@@ -277,24 +296,42 @@ export function ResultsPage() {
   // Build results data from evaluation (API now provides enriched data)
   const resultsData: ResultsData | null = evaluation
     ? {
-        general_pct: evaluation.general_pct,
-        pa_pct: evaluation.pa_pct,
-        po_pct: evaluation.po_pct,
+        general_pct: Number(evaluation.general_pct ?? 0),
+        pa_pct: Number(evaluation.pa_pct ?? 0),
+        po_pct: Number(evaluation.po_pct ?? 0),
         priority: evaluation.pa_pct < evaluation.po_pct - 5
           ? 'PA'
           : evaluation.po_pct < evaluation.pa_pct - 5
           ? 'PO'
           : 'BALANCED',
-        pa_breakdown: evaluation.pa_breakdown,
-        po_breakdown: evaluation.po_breakdown,
-        questions: evaluation.questions,
+        pa_breakdown: evaluation.pa_breakdown || {},
+        po_breakdown: evaluation.po_breakdown || {},
+        questions: evaluation.questions || [],
       }
     : null
 
-  if (isLoading) {
+  if (evaluationLoading || (!requestedId && evaluationsLoading)) {
     return (
       <div className="flex items-center justify-center h-64">
         <p className="text-muted-foreground">Cargando resultados...</p>
+      </div>
+    )
+  }
+
+  if (!id) {
+    return (
+      <div className="space-y-6">
+        <h1 className="text-2xl font-bold text-foreground">Resultados</h1>
+        <Card>
+          <CardContent className="flex flex-col items-center justify-center py-12">
+            <p className="text-muted-foreground text-center">
+              Aún no hay evaluaciones registradas. Crea tu primera evaluación para ver los resultados.
+            </p>
+            <Link to="/evaluate" className="mt-4">
+              <Button>Nueva evaluación</Button>
+            </Link>
+          </CardContent>
+        </Card>
       </div>
     )
   }
@@ -303,10 +340,15 @@ export function ResultsPage() {
     return (
       <div className="space-y-6">
         <h1 className="text-2xl font-bold text-foreground">Resultados</h1>
-        <p className="text-muted-foreground">No se encontro la evaluacion.</p>
-        <Link to="/dashboard">
-          <Button variant="outline">Volver al Dashboard</Button>
-        </Link>
+        <p className="text-muted-foreground">No se encontró la evaluación.</p>
+        <div className="flex gap-2">
+          <Link to="/evaluate">
+            <Button>Nueva evaluación</Button>
+          </Link>
+          <Link to="/history">
+            <Button variant="outline">Ver historial</Button>
+          </Link>
+        </div>
       </div>
     )
   }
@@ -335,7 +377,7 @@ export function ResultsPage() {
         <div>
           <h1 className="text-2xl font-bold text-foreground">Resultados</h1>
           <p className="text-muted-foreground">
-            Evaluacion del {new Date(evaluation.fecha).toLocaleDateString('es-ES')}
+            Evaluación del {formatDate(evaluation.fecha)}
           </p>
         </div>
         <div className="flex gap-2">

@@ -1,0 +1,660 @@
+import { parseLocalDate, toLocalDateString } from './utils'
+
+export const GUEST_USER_ID = '00000000-0000-0000-0000-000000000000'
+
+export interface GuestQuestion {
+  id: string
+  pregunta: string
+  contexto?: string
+}
+
+export type GuestMatrix = Record<string, Record<string, GuestQuestion[]>>
+export type GuestRatingValues = Record<string, Record<string, number>>
+
+// Compact PA/PO matrices with the real aspect keys used by the UI and reports.
+export const MATRIZ_PA: GuestMatrix = {
+  'PLANEACIÓN': {
+    'Análisis del contexto': [
+      {
+        id: 'PA_PLANEACIÓN_Análisis del contexto_0',
+        pregunta: '¿La empresa realiza un análisis externo como base para su planeación estratégica?',
+        contexto: 'Evaluación de factores fuera de la empresa (mercado, competencia, economía, leyes).',
+      },
+      {
+        id: 'PA_PLANEACIÓN_Análisis del contexto_1',
+        pregunta: '¿La empresa realiza un análisis interno como base para su planeación estratégica?',
+        contexto: 'Revisión de las capacidades propias para identificar fortalezas y debilidades.',
+      },
+    ],
+    'Existencia de un plan estratégico': [
+      {
+        id: 'PA_PLANEACIÓN_Existencia de un plan estratégico_0',
+        pregunta: '¿La misión de la empresa está claramente definida y comunicada?',
+        contexto: 'Claridad sobre la razón de ser de la empresa y si todos la conocen.',
+      },
+      {
+        id: 'PA_PLANEACIÓN_Existencia de un plan estratégico_1',
+        pregunta: '¿La visión de la empresa está claramente definida y comunicada?',
+        contexto: 'Claridad sobre la meta futura de la organización.',
+      },
+    ],
+  },
+  'ORGANIZACIÓN': {
+    'Existencia de una estructura organizativa': [
+      {
+        id: 'PA_ORGANIZACIÓN_Existencia de una estructura organizativa_0',
+        pregunta: '¿La empresa cuenta con un organigrama actualizado?',
+        contexto: 'Verificar que el organigrama refleje la estructura actual.',
+      },
+      {
+        id: 'PA_ORGANIZACIÓN_Existencia de una estructura organizativa_1',
+        pregunta: '¿Se publican y comunican las funciones y responsabilidades de cada puesto?',
+        contexto: 'Cada empleado debe conocer sus responsabilidades y a quién reporta.',
+      },
+    ],
+    'Procesos documentados': [
+      {
+        id: 'PA_ORGANIZACIÓN_Procesos documentados_0',
+        pregunta: '¿Existen perfiles de cargo definidos para cada función?',
+        contexto: 'Descripción clara de responsabilidades, requisitos y habilidades.',
+      },
+    ],
+  },
+  'DIRECCIÓN': {
+    'Liderazgo organizacional': [
+      {
+        id: 'PA_DIRECCIÓN_Liderazgo organizacional_0',
+        pregunta: '¿La alta dirección demuestra compromiso con la calidad?',
+        contexto: 'La dirección establece políticas y participa en su implementación.',
+      },
+      {
+        id: 'PA_DIRECCIÓN_Liderazgo organizacional_1',
+        pregunta: '¿Se establecen políticas y objetivos de calidad claros?',
+        contexto: 'Políticas documentadas y objetivos medibles en calidad.',
+      },
+    ],
+    'Canales de comunicación efectivos': [
+      {
+        id: 'PA_DIRECCIÓN_Canales de comunicación efectivos_0',
+        pregunta: '¿La empresa cuenta con canales de comunicación interna efectivos?',
+        contexto: 'Mecanismos para comunicar decisiones y novedades a todo el personal.',
+      },
+    ],
+  },
+  'CONTROL': {
+    'Sistemas de control': [
+      {
+        id: 'PA_CONTROL_Sistemas de control_0',
+        pregunta: '¿Se realizan auditorías internas de calidad?',
+        contexto: 'Existencia de programas de auditorías internas.',
+      },
+      {
+        id: 'PA_CONTROL_Sistemas de control_1',
+        pregunta: '¿Se registran y analizan los productos no conformes?',
+        contexto: 'Procedimiento para identificar, registrar y corregir desviaciones.',
+      },
+    ],
+    'Auditorías internas': [
+      {
+        id: 'PA_CONTROL_Auditorías internas_0',
+        pregunta: '¿Se implementan acciones correctivas y preventivas?',
+        contexto: 'Documentación de acciones para eliminar causas de no conformidad.',
+      },
+    ],
+  },
+}
+
+export const MATRIZ_PO: GuestMatrix = {
+  'LOGÍSTICA DE COMPRAS': {
+    'Logística de entrada': [
+      {
+        id: 'PO_LOGÍSTICA DE COMPRAS_Logística de entrada_0',
+        pregunta: '¿Se cuenta con proveedores homologados para los insumos críticos?',
+        contexto: 'Proceso formal de evaluación y selección de proveedores.',
+      },
+      {
+        id: 'PO_LOGÍSTICA DE COMPRAS_Logística de entrada_1',
+        pregunta: '¿Se establecen acuerdos de nivel de servicio (SLA) con proveedores?',
+        contexto: 'Contratos formales con indicadores de desempeño definidos.',
+      },
+    ],
+    'Gestión de inventarios': [
+      {
+        id: 'PO_LOGÍSTICA DE COMPRAS_Gestión de inventarios_0',
+        pregunta: '¿Se cuenta con un sistema de control de inventarios?',
+        contexto: 'Registro actualizado de existencias con método PEPS.',
+      },
+    ],
+  },
+  'GESTIÓN DE PRODUCCIÓN': {
+    'Equipos': [
+      {
+        id: 'PO_GESTIÓN DE PRODUCCIÓN_Equipos_0',
+        pregunta: '¿Se cuenta con un plan de mantenimiento preventivo de equipos?',
+        contexto: 'Cronograma documentado de mantenimiento de equipos.',
+      },
+    ],
+    'Infraestructura': [
+      {
+        id: 'PO_GESTIÓN DE PRODUCCIÓN_Infraestructura_0',
+        pregunta: '¿La infraestructura cumple con las normas de inocuidad alimentaria?',
+        contexto: 'Las instalaciones cumplen con los requisitos legales de higiene y seguridad.',
+      },
+    ],
+    'Control de la producción': [
+      {
+        id: 'PO_GESTIÓN DE PRODUCCIÓN_Control de la producción_0',
+        pregunta: '¿Se registran tiempos y temperaturas durante el proceso de producción?',
+        contexto: 'Registros documentados de condiciones críticas de producción.',
+      },
+    ],
+  },
+  'LOGÍSTICA EXTERNA': {
+    'Distribución': [
+      {
+        id: 'PO_LOGÍSTICA EXTERNA_Distribución_0',
+        pregunta: '¿Se cuenta con protocolos de distribución que garantizan la calidad del producto?',
+        contexto: 'Procedimientos para el transporte y entrega de productos.',
+      },
+      {
+        id: 'PO_LOGÍSTICA EXTERNA_Distribución_1',
+        pregunta: '¿Se implementan encuestas de satisfacción al cliente?',
+        contexto: 'Sistema para conocer la percepción del cliente sobre el servicio.',
+      },
+    ],
+  },
+}
+
+export interface GuestEvaluation {
+  id: string
+  user_id: string
+  owner_id: string
+  fecha: string
+  general_pct: number
+  pa_pct: number
+  po_pct: number
+  evaluaciones_pa: GuestRatingValues
+  evaluaciones_po: GuestRatingValues
+  establishment_name?: string
+  created_at: string
+  updated_at: string
+  [key: string]: unknown
+}
+
+export interface GuestActionPlan {
+  id: string
+  evaluation_id: string
+  element: string
+  action: string
+  responsible: string
+  due_date: string | null
+  status: 'pendiente' | 'en_progreso' | 'completada'
+  priority?: string
+  reminder_sent?: boolean
+  owner_id: string
+  created_at: string
+  updated_at: string
+}
+
+export interface GuestTemplate {
+  id: string
+  name: string
+  description?: string
+  pa_config: { selected_aspects: string[]; questions: GuestRatingValues }
+  po_config: { selected_aspects: string[]; questions: GuestRatingValues }
+  is_public: boolean
+  created_by: string
+  created_at: string
+  updated_at: string
+}
+
+export interface GuestSchedule {
+  id: string
+  name: string
+  frequency: 'monthly' | 'quarterly' | 'biannual' | 'annual'
+  next_due: string
+  reminder_days_before: number
+  active: boolean
+  created_by: string
+  created_at: string
+  updated_at: string
+}
+
+export interface GuestBenchmark {
+  id: string
+  sector: string
+  category: 'PA' | 'PO'
+  aspect: string
+  avg_score: number
+  p25: number
+  p75: number
+  sample_size: number
+  source: string
+  created_at: string
+}
+
+export interface GuestProfile {
+  id: string
+  email: string
+  full_name: string
+  role: string
+  establishment_name: string | null
+  logo_url: string | null
+  primary_color: string
+  footer_text: string | null
+  notification_preferences: GuestNotificationPreferences
+}
+
+export interface GuestNotificationPreferences {
+  action_plan_reminders: boolean
+  weekly_summary: boolean
+  marketing: boolean
+}
+
+export interface GuestState {
+  profile: GuestProfile
+  notificationPreferences: GuestNotificationPreferences
+  evaluations: GuestEvaluation[]
+  actionPlans: GuestActionPlan[]
+  templates: GuestTemplate[]
+  schedules: GuestSchedule[]
+  benchmarks: GuestBenchmark[]
+}
+
+const RECOMENDACIONES: Record<string, Record<string, string>> = {
+  'PLANEACIÓN': {
+    'Análisis del contexto': 'Implementar un análisis PESTEL y DOFA formal cada 6 meses involucrando a los líderes de área.',
+    'Existencia de un plan estratégico': 'Definir objetivos SMART y socializar la visión empresarial mediante talleres de alineación cultural.',
+  },
+  'ORGANIZACIÓN': {
+    'Existencia de una estructura organizativa': 'Actualizar el organigrama y definir claramente las líneas de reporte para evitar duplicidad de mando.',
+    'Procesos documentados': 'Iniciar la estandarización de procesos críticos mediante flujogramas y perfiles de cargo.',
+  },
+  'DIRECCIÓN': {
+    'Liderazgo organizacional': 'Desarrollar un programa de capacitación en liderazgo situacional para supervisores y jefes.',
+    'Canales de comunicación efectivos': 'Implementar un tablero de gestión visual y herramientas digitales de comunicación interna.',
+  },
+  'CONTROL': {
+    'Sistemas de control': 'Implementar un Cuadro de Mando Integral con indicadores financieros y operativos.',
+    'Auditorías internas': 'Programar auditorías cruzadas entre departamentos para asegurar la objetividad.',
+  },
+  'LOGÍSTICA DE COMPRAS': {
+    'Logística de entrada': 'Homologar proveedores y establecer acuerdos de nivel de servicio (SLA) para insumos críticos.',
+    'Gestión de inventarios': 'Implementar un software de gestión de inventarios con alertas de stock mínimo.',
+  },
+  'GESTIÓN DE PRODUCCIÓN': {
+    'Equipos': 'Establecer un plan de mantenimiento preventivo anual de equipos.',
+    'Infraestructura': 'Rediseñar el flujo de la cocina bajo el principio de marcha adelante.',
+    'Control de la producción': 'Digitalizar el registro de tiempos y temperaturas durante el servicio.',
+  },
+  'LOGÍSTICA EXTERNA': {
+    'Distribución': 'Implementar encuestas de satisfacción digitales (NPS) y protocolos de recuperación de servicio.',
+  },
+}
+
+export function clone<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T
+}
+
+export function guestId(prefix: string): string {
+  const uuid = typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(16).slice(2)}`
+  return `${prefix}-${uuid}`
+}
+
+function daysOffset(days: number): Date {
+  const date = new Date()
+  date.setDate(date.getDate() + days)
+  return date
+}
+
+function buildRatings(matrix: GuestMatrix, aspectRating: Record<string, number>): GuestRatingValues {
+  const values: GuestRatingValues = {}
+  for (const [aspect, categories] of Object.entries(matrix)) {
+    values[aspect] = {}
+    let index = 0
+    for (const questions of Object.values(categories)) {
+      for (const question of questions) {
+        const base = aspectRating[aspect] ?? 3
+        const variation = index % 3 === 0 ? 0 : index % 3 === 1 ? -1 : 0
+        values[aspect][question.id] = Math.max(0, Math.min(5, base + variation))
+        index += 1
+      }
+    }
+  }
+  return values
+}
+
+export function computePriority(paPct: number, poPct: number): 'PA' | 'PO' | 'BALANCED' {
+  if (paPct < poPct - 5) return 'PA'
+  if (poPct < paPct - 5) return 'PO'
+  return 'BALANCED'
+}
+
+export function computeBreakdown(evals: GuestRatingValues, matrix: GuestMatrix): Record<string, number> {
+  const breakdown: Record<string, number> = {}
+  for (const [aspect, categories] of Object.entries(matrix)) {
+    const aspectValues = evals?.[aspect]
+    if (!aspectValues) {
+      breakdown[aspect] = 0
+      continue
+    }
+    const ratings: number[] = []
+    for (const questions of Object.values(categories)) {
+      for (const question of questions) {
+        const rating = aspectValues[question.id]
+        if (typeof rating === 'number') ratings.push(rating)
+      }
+    }
+    if (ratings.length > 0) {
+      const avg = ratings.reduce((a, b) => a + b, 0) / ratings.length
+      breakdown[aspect] = (avg / 5) * 100
+    } else {
+      breakdown[aspect] = 0
+    }
+  }
+  return breakdown
+}
+
+function buildQuestions(evalsPa: GuestRatingValues, evalsPo: GuestRatingValues) {
+  const questions: Array<{
+    aspect: string
+    question: string
+    context: string
+    rating: number
+    percentage: number
+  }> = []
+
+  const addMatrixQuestions = (evals: GuestRatingValues, matrix: GuestMatrix) => {
+    for (const [aspect, categories] of Object.entries(matrix)) {
+      const aspectEvals = evals?.[aspect]
+      if (!aspectEvals) continue
+      for (const questionsList of Object.values(categories)) {
+        for (const question of questionsList) {
+          if (question.id in aspectEvals) {
+            const rating = aspectEvals[question.id]
+            questions.push({
+              aspect,
+              question: question.pregunta,
+              context: question.contexto || '',
+              rating,
+              percentage: (rating / 5) * 100,
+            })
+          }
+        }
+      }
+    }
+  }
+
+  addMatrixQuestions(evalsPa, MATRIZ_PA)
+  addMatrixQuestions(evalsPo, MATRIZ_PO)
+  return questions
+}
+
+export function computeResultSummary(evalsPa: GuestRatingValues, evalsPo: GuestRatingValues) {
+  const paRatings: number[] = []
+  const poRatings: number[] = []
+
+  const collect = (evals: GuestRatingValues, target: number[]) => {
+    for (const aspect of Object.values(evals || {})) {
+      for (const rating of Object.values(aspect || {})) {
+        if (typeof rating === 'number') target.push(rating)
+      }
+    }
+  }
+
+  collect(evalsPa, paRatings)
+  collect(evalsPo, poRatings)
+
+  const paPct = paRatings.length > 0
+    ? (paRatings.reduce((a, b) => a + b, 0) / paRatings.length / 5) * 100
+    : 0
+  const poPct = poRatings.length > 0
+    ? (poRatings.reduce((a, b) => a + b, 0) / poRatings.length / 5) * 100
+    : 0
+  const allRatings = [...paRatings, ...poRatings]
+  const generalPct = allRatings.length > 0
+    ? (allRatings.reduce((a, b) => a + b, 0) / allRatings.length / 5) * 100
+    : 0
+
+  return {
+    general_pct: Math.round(generalPct * 10) / 10,
+    pa_pct: Math.round(paPct * 10) / 10,
+    po_pct: Math.round(poPct * 10) / 10,
+    priority: computePriority(paPct, poPct),
+    total_questions_pa: paRatings.length,
+    total_questions_po: poRatings.length,
+  }
+}
+
+export function enrichEvaluation(evaluation: GuestEvaluation) {
+  const evalsPa = evaluation.evaluaciones_pa || {}
+  const evalsPo = evaluation.evaluaciones_po || {}
+  const paPct = Number(evaluation.pa_pct || 0)
+  const poPct = Number(evaluation.po_pct || 0)
+
+  return {
+    ...clone(evaluation),
+    pa_breakdown: computeBreakdown(evalsPa, MATRIZ_PA),
+    po_breakdown: computeBreakdown(evalsPo, MATRIZ_PO),
+    questions: buildQuestions(evalsPa, evalsPo),
+    priority: computePriority(paPct, poPct),
+  }
+}
+
+export function computeRecommendations(evaluation?: GuestEvaluation) {
+  const categoryRatings: Record<string, number[]> = {}
+
+  if (evaluation) {
+    const collect = (evals: GuestRatingValues, matrix: GuestMatrix) => {
+      for (const [aspect, categories] of Object.entries(matrix)) {
+        const aspectEvals = evals?.[aspect] || {}
+        for (const [category, questions] of Object.entries(categories)) {
+          for (const question of questions) {
+            const rating = aspectEvals[question.id]
+            if (typeof rating === 'number') {
+              if (!categoryRatings[category]) categoryRatings[category] = []
+              categoryRatings[category].push(rating)
+            }
+          }
+        }
+      }
+    }
+    collect(evaluation.evaluaciones_pa || {}, MATRIZ_PA)
+    collect(evaluation.evaluaciones_po || {}, MATRIZ_PO)
+  }
+
+  const recommendations: Array<{
+    aspect: string
+    element: string
+    recommendation: string
+    priority: 'ALTA' | 'MEDIA' | 'BAJA'
+  }> = []
+
+  for (const [aspect, elements] of Object.entries(RECOMENDACIONES)) {
+    for (const [element, recommendation] of Object.entries(elements)) {
+      const ratings = categoryRatings[element]
+      let priority: 'ALTA' | 'MEDIA' | 'BAJA' = 'MEDIA'
+      if (ratings && ratings.length > 0) {
+        const avg = ratings.reduce((a, b) => a + b, 0) / ratings.length
+        const rounded = Math.trunc(avg)
+        priority = rounded <= 2 ? 'ALTA' : rounded === 3 ? 'MEDIA' : 'BAJA'
+      }
+      recommendations.push({ aspect, element, recommendation, priority })
+    }
+  }
+
+  return recommendations
+}
+
+export function buildBenchmarks(): GuestBenchmark[] {
+  const createdAt = new Date().toISOString()
+  const source = 'GPP Internal Research 2024'
+  const rows: Array<[string, 'PA' | 'PO', string, number, number, number, number]> = [
+    ['restaurant', 'PA', 'PLANEACIÓN', 62.0, 48.0, 75.0, 342],
+    ['restaurant', 'PA', 'ORGANIZACIÓN', 60.0, 45.0, 74.0, 342],
+    ['restaurant', 'PA', 'DIRECCIÓN', 67.0, 54.0, 80.0, 342],
+    ['restaurant', 'PA', 'CONTROL', 60.0, 46.0, 73.0, 342],
+    ['restaurant', 'PO', 'LOGÍSTICA DE COMPRAS', 68.0, 55.0, 81.0, 298],
+    ['restaurant', 'PO', 'GESTIÓN DE PRODUCCIÓN', 63.0, 50.0, 76.0, 298],
+    ['restaurant', 'PO', 'LOGÍSTICA EXTERNA', 58.0, 44.0, 72.0, 298],
+  ]
+
+  return rows.map(([sector, category, aspect, avgScore, p25, p75, sampleSize], index) => ({
+    id: `guest-benchmark-${index + 1}`,
+    sector,
+    category,
+    aspect,
+    avg_score: avgScore,
+    p25,
+    p75,
+    sample_size: sampleSize,
+    source,
+    created_at: createdAt,
+  }))
+}
+
+export function buildSeedEvaluation(
+  id: string,
+  fecha: string,
+  aspectRating: Record<string, number>,
+  establishmentName: string
+): GuestEvaluation {
+  const evaluacionesPa = buildRatings(MATRIZ_PA, aspectRating)
+  const evaluacionesPo = buildRatings(MATRIZ_PO, aspectRating)
+  const summary = computeResultSummary(evaluacionesPa, evaluacionesPo)
+  const timestamp = `${fecha}T10:00:00.000Z`
+
+  return {
+    id,
+    user_id: GUEST_USER_ID,
+    owner_id: GUEST_USER_ID,
+    fecha,
+    general_pct: summary.general_pct,
+    pa_pct: summary.pa_pct,
+    po_pct: summary.po_pct,
+    evaluaciones_pa: evaluacionesPa,
+    evaluaciones_po: evaluacionesPo,
+    establishment_name: establishmentName,
+    created_at: timestamp,
+    updated_at: timestamp,
+  }
+}
+
+function createInitialState(): GuestState {
+  const today = new Date()
+  const eval1Date = toLocalDateString(daysOffset(-75))
+  const eval2Date = toLocalDateString(daysOffset(-30))
+  const nowIso = today.toISOString()
+
+  const evaluation1 = buildSeedEvaluation(
+    'guest-eval-1',
+    eval1Date,
+    {
+      'PLANEACIÓN': 3,
+      'ORGANIZACIÓN': 2,
+      'DIRECCIÓN': 3,
+      'CONTROL': 2,
+      'LOGÍSTICA DE COMPRAS': 3,
+      'GESTIÓN DE PRODUCCIÓN': 2,
+      'LOGÍSTICA EXTERNA': 3,
+    },
+    'Establecimiento Demo'
+  )
+  const evaluation2 = buildSeedEvaluation(
+    'guest-eval-2',
+    eval2Date,
+    {
+      'PLANEACIÓN': 4,
+      'ORGANIZACIÓN': 4,
+      'DIRECCIÓN': 5,
+      'CONTROL': 4,
+      'LOGÍSTICA DE COMPRAS': 4,
+      'GESTIÓN DE PRODUCCIÓN': 4,
+      'LOGÍSTICA EXTERNA': 5,
+    },
+    'Establecimiento Demo'
+  )
+
+  const template: GuestTemplate = {
+    id: 'guest-template-1',
+    name: 'Evaluación Trimestral Base',
+    description: 'Plantilla de ejemplo con todos los aspectos PA y PO.',
+    pa_config: { selected_aspects: Object.keys(MATRIZ_PA), questions: {} },
+    po_config: { selected_aspects: Object.keys(MATRIZ_PO), questions: {} },
+    is_public: true,
+    created_by: GUEST_USER_ID,
+    created_at: nowIso,
+    updated_at: nowIso,
+  }
+
+  return {
+    profile: {
+      id: GUEST_USER_ID,
+      email: 'guest@local',
+      full_name: 'Guest User',
+      role: 'owner',
+      establishment_name: 'Establecimiento Demo',
+      logo_url: null,
+      primary_color: '#172139',
+      footer_text: null,
+      notification_preferences: {
+        action_plan_reminders: true,
+        weekly_summary: true,
+        marketing: false,
+      },
+    },
+    notificationPreferences: {
+      action_plan_reminders: true,
+      weekly_summary: true,
+      marketing: false,
+    },
+    evaluations: [evaluation2, evaluation1],
+    actionPlans: [
+      {
+        id: 'guest-plan-1',
+        evaluation_id: evaluation1.id,
+        element: 'Procesos documentados',
+        action: 'Documentar los procesos críticos del establecimiento',
+        responsible: 'Equipo de calidad',
+        due_date: toLocalDateString(daysOffset(5)),
+        status: 'pendiente',
+        owner_id: GUEST_USER_ID,
+        created_at: nowIso,
+        updated_at: nowIso,
+      },
+      {
+        id: 'guest-plan-2',
+        evaluation_id: evaluation1.id,
+        element: 'Equipos',
+        action: 'Programar mantenimiento preventivo de equipos',
+        responsible: 'Jefe de producción',
+        due_date: toLocalDateString(daysOffset(-20)),
+        status: 'completada',
+        owner_id: GUEST_USER_ID,
+        created_at: nowIso,
+        updated_at: nowIso,
+      },
+    ],
+    templates: [template],
+    schedules: [],
+    benchmarks: buildBenchmarks(),
+  }
+}
+
+export const guestState: GuestState = createInitialState()
+
+export function resetGuestData(): void {
+  Object.assign(guestState, createInitialState())
+}
+
+export function parseDueDateMs(value: string | null | undefined): number | null {
+  if (!value) return null
+  const date = parseLocalDate(value)
+  if (Number.isNaN(date.getTime())) return null
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    date.setHours(23, 59, 59, 999)
+  }
+  return date.getTime()
+}

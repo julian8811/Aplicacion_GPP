@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/Badge'
 import { Input } from '@/components/ui/Input'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import api from '@/lib/api'
-import { formatDate, getScoreColor, cn } from '@/lib/utils'
+import { formatDate, getScoreColor, cn, parseLocalDate } from '@/lib/utils'
 import { Skeleton } from '@/components/shared/Skeleton'
 import { 
   Search, 
@@ -145,20 +145,20 @@ export function HistoryPage() {
 
     // Date range filter
     if (dateFrom) {
-      const fromDate = new Date(dateFrom)
-      filtered = filtered.filter(evaluation => new Date(evaluation.fecha) >= fromDate)
+      const fromDate = parseLocalDate(dateFrom)
+      filtered = filtered.filter(evaluation => parseLocalDate(evaluation.fecha) >= fromDate)
     }
 
     if (dateTo) {
-      const toDate = new Date(dateTo)
+      const toDate = parseLocalDate(dateTo)
       toDate.setHours(23, 59, 59, 999) // End of day
-      filtered = filtered.filter(evaluation => new Date(evaluation.fecha) <= toDate)
+      filtered = filtered.filter(evaluation => parseLocalDate(evaluation.fecha) <= toDate)
     }
 
     // Sort by date
     filtered.sort((a, b) => {
-      const dateA = new Date(a.fecha).getTime()
-      const dateB = new Date(b.fecha).getTime()
+      const dateA = parseLocalDate(a.fecha).getTime()
+      const dateB = parseLocalDate(b.fecha).getTime()
       return sortOrder === 'desc' ? dateB - dateA : dateA - dateB
     })
 

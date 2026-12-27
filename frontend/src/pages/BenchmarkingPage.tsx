@@ -1,11 +1,11 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Switch } from '@/components/ui/Switch'
 import { useQuery } from '@tanstack/react-query'
 import api from '@/lib/api'
-import { formatDate, getScoreColor, cn } from '@/lib/utils'
+import { formatDate, getScoreColor, cn, parseLocalDate } from '@/lib/utils'
 import { BRAND } from '@/lib/brand'
 import { Skeleton } from '@/components/shared/Skeleton'
 import {
@@ -19,13 +19,11 @@ import {
   ReferenceLine,
   Legend,
 } from 'recharts'
-import { TrendingUp, TrendingDown, Minus, Target, ArrowLeftRight, Info } from 'lucide-react'
+import { TrendingUp, TrendingDown, Minus, ArrowLeftRight, Info } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
-import { useBenchmarks } from '@/hooks/useBenchmarks'
+import { useBenchmarks, useBenchmarkSectors } from '@/hooks/useBenchmarks'
 
-// Sector options
 const DEFAULT_SECTOR = 'restaurant'
-const SECTOR_OPTIONS = ['restaurant', 'hotel', 'retail']
 
 // Types
 interface Evaluation {
@@ -68,7 +66,7 @@ function calculateMilestones(
 
   // Sort evaluations by date
   const sortedEvals = [...evaluations].sort(
-    (a, b) => new Date(a.fecha).getTime() - new Date(b.fecha).getTime()
+    (a, b) => parseLocalDate(a.fecha).getTime() - parseLocalDate(b.fecha).getTime()
   )
 
   // Find points where there was significant improvement (>15%) or plan was implemented
@@ -79,8 +77,9 @@ function calculateMilestones(
 
     // Check if there's a completed action plan around this time
     const relevantPlans = completedPlans.filter(plan => {
-      const planDate = new Date(plan.due_date)
-      const evalDate = new Date(currEval.fecha)
+      if (!plan.due_date) return false
+      const planDate = parseLocalDate(plan.due_date)
+      const evalDate = parseLocalDate(currEval.fecha)
       // Plan was completed within 30 days before this evaluation
       return planDate <= evalDate && 
              planDate >= new Date(evalDate.getTime() - 30 * 24 * 60 * 60 * 1000)
@@ -169,6 +168,18 @@ export function BenchmarkingPage() {
   const [showIndustryAvg, setShowIndustryAvg] = useState(false)
   const [selectedSector, setSelectedSector] = useState(DEFAULT_SECTOR)
 
+  const { data: sectors } = useBenchmarkSectors()
+  const sectorOptions = useMemo(() => {
+    const available = (sectors || []).map((item) => item.sector).filter(Boolean)
+    return available.length > 0 ? available : [DEFAULT_SECTOR]
+  }, [sectors])
+
+  useEffect(() => {
+    if (sectorOptions.length > 0 && !sectorOptions.includes(selectedSector)) {
+      setSelectedSector(sectorOptions[0])
+    }
+  }, [sectorOptions, selectedSector])
+
   // Fetch all evaluations
   const { data: evaluations, isLoading: evalsLoading } = useQuery({
     queryKey: ['evaluations'],
@@ -214,7 +225,7 @@ export function BenchmarkingPage() {
 
     // Sort by date ascending for proper chart display
     const sorted = [...evaluations].sort(
-      (a, b) => new Date(a.fecha).getTime() - new Date(b.fecha).getTime()
+      (a, b) => parseLocalDate(a.fecha).getTime() - parseLocalDate(b.fecha).getTime()
     )
 
     // Calculate milestones
@@ -259,24 +270,6 @@ export function BenchmarkingPage() {
     )
   }
 
-  if (!evaluations || evaluations.length === 0) {
-    return (
-      <div className="space-y-6">
-        <h1 className="text-2xl font-bold text-foreground">Análisis de Benchmarking</h1>
-        <Card>
-          <CardContent className="flex flex-col items-center justify-center py-12">
-            <Target className="w-12 h-12 text-muted-foreground mb-4" />
-            <p className="text-muted-foreground text-center">
-              No hay suficientes datos para mostrar el análisis de benchmarking.
-              <br />
-              Realiza al menos 2 evaluaciones para ver las tendencias.
-            </p>
-          </CardContent>
-        </Card>
-      </div>
-    )
-  }
-
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -303,55 +296,68 @@ export function BenchmarkingPage() {
         </div>
       </div>
 
-      {/* Industry Benchmark Toggle */}
-      {industryAverages && (
-        <Card className="bg-muted/30">
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between flex-wrap gap-4">
-              <div className="flex items-center gap-3">
+      {/* Sector selector and industry benchmark toggle (always visible) */}
+      <Card className="bg-muted/30">
+        <CardContent className="pt-6">
+          <div className="flex items-center justify-between flex-wrap gap-4">
+            <div className="flex items-center gap-3">
+              {industryAverages && (
                 <Switch
                   checked={showIndustryAvg}
                   onCheckedChange={setShowIndustryAvg}
                   id="industry-avg-toggle"
                 />
-                <div>
-                  <label htmlFor="industry-avg-toggle" className="font-medium text-foreground cursor-pointer">
-                    Mostrar promedio de la industria
-                  </label>
-                  <p className="text-sm text-muted-foreground">
-                    Compara tu rendimiento con el sector
-                  </p>
-                </div>
+              )}
+              <div>
+                <label
+                  htmlFor={industryAverages ? 'industry-avg-toggle' : undefined}
+                  className={cn('font-medium text-foreground', industryAverages && 'cursor-pointer')}
+                >
+                  Mostrar promedio de la industria
+                </label>
+                <p className="text-sm text-muted-foreground">
+                  {industryAverages
+                    ? 'Compara tu rendimiento con el sector'
+                    : `No hay datos de referencia para el sector ${selectedSector}`}
+                </p>
               </div>
-              <div className="flex items-center gap-4">
-                <div className="flex items-center gap-2">
-                  <label htmlFor="sector-select" className="text-sm text-muted-foreground">
-                    Sector:
-                  </label>
-                  <select
-                    id="sector-select"
-                    value={selectedSector}
-                    onChange={(e) => setSelectedSector(e.target.value)}
-                    className="rounded-lg border border-border bg-white px-2 py-1 text-sm text-foreground transition-colors hover:border-colmayor-navy-300 focus-visible:border-colmayor-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-colmayor-teal/60"
-                  >
-                    {SECTOR_OPTIONS.map((sector) => (
-                      <option key={sector} value={sector}>
-                        {sector.charAt(0).toUpperCase() + sector.slice(1)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+            </div>
+            <div className="flex items-center gap-4">
+              <div className="flex items-center gap-2">
+                <label htmlFor="sector-select" className="text-sm text-muted-foreground">
+                  Sector:
+                </label>
+                <select
+                  id="sector-select"
+                  value={selectedSector}
+                  onChange={(e) => setSelectedSector(e.target.value)}
+                  className="rounded-lg border border-border bg-white px-2 py-1 text-sm text-foreground transition-colors hover:border-colmayor-navy-300 focus-visible:border-colmayor-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-colmayor-teal/60"
+                >
+                  {sectorOptions.map((sector) => (
+                    <option key={sector} value={sector}>
+                      {sector.charAt(0).toUpperCase() + sector.slice(1)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {industryAverages && (
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
                   <Info className="w-4 h-4" />
                   <span>
                     Datos indicativos: {industryAverages.totalSample} empresas • Fuente: {industryAverages.source}
                   </span>
                 </div>
-              </div>
+              )}
             </div>
-          </CardContent>
-        </Card>
-      )}
+          </div>
+          {!industryAverages && (
+            <div className="mt-4 rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
+              No hay datos de benchmark disponibles para el sector{' '}
+              <span className="font-medium text-foreground">{selectedSector}</span>. Selecciona otro sector disponible para comparar.
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Chart Card */}
       <Card>
@@ -410,6 +416,12 @@ export function BenchmarkingPage() {
                         stroke={BRAND.mutedText}
                         strokeDasharray="5 5"
                         strokeWidth={2}
+                        label={{
+                          value: 'Prom. Industria',
+                          position: 'insideTopRight',
+                          fill: BRAND.mutedText,
+                          fontSize: 11,
+                        }}
                       />
                       {industryAverages.pa && (
                         <ReferenceLine
@@ -417,6 +429,12 @@ export function BenchmarkingPage() {
                           stroke={BRAND.navy300}
                           strokeDasharray="3 3"
                           strokeWidth={1}
+                          label={{
+                            value: 'Prom. PA',
+                            position: 'insideRight',
+                            fill: BRAND.navy400,
+                            fontSize: 10,
+                          }}
                         />
                       )}
                       {industryAverages.po && (
@@ -425,6 +443,12 @@ export function BenchmarkingPage() {
                           stroke={BRAND.navy200}
                           strokeDasharray="3 3"
                           strokeWidth={1}
+                          label={{
+                            value: 'Prom. PO',
+                            position: 'insideRight',
+                            fill: BRAND.navy400,
+                            fontSize: 10,
+                          }}
                         />
                       )}
                     </>
@@ -520,6 +544,23 @@ export function BenchmarkingPage() {
               <p className="text-muted-foreground">
                 Fuente: {industryAverages.source}
               </p>
+              {benchmarks && benchmarks.length > 0 && (
+                <div className="grid grid-cols-1 gap-2 pt-2 sm:grid-cols-2">
+                  {benchmarks.map((benchmark) => (
+                    <div
+                      key={benchmark.id}
+                      className="flex items-center justify-between gap-3 rounded border border-border/60 px-3 py-2 text-xs"
+                    >
+                      <span className="truncate text-muted-foreground">
+                        {benchmark.category} · {benchmark.aspect}
+                      </span>
+                      <span className="font-semibold text-foreground">
+                        {benchmark.avg_score.toFixed(0)}%
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </CardContent>
         </Card>

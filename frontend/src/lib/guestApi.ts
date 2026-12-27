@@ -111,11 +111,10 @@ function round1(value: number): number {
   return Math.round(value * 10) / 10
 }
 
-function normalizeProgress(value: unknown): number {
-  if (value === null || value === undefined || value === '') return 0
+function isValidProgress(value: unknown): value is number {
+  if (typeof value === 'string' && value.trim() === '') return false
   const numeric = Number(value)
-  if (Number.isNaN(numeric)) return 0
-  return Math.max(0, Math.min(100, Math.round(numeric)))
+  return Number.isInteger(numeric) && numeric >= 0 && numeric <= 100
 }
 
 function nextDueForFrequency(currentIso: string, frequency: GuestSchedule['frequency']): string {
@@ -248,6 +247,9 @@ export async function guestAdapter(config: InternalAxiosRequestConfig): Promise<
         if (body.evaluation_id && !evaluationById(body.evaluation_id)) {
           return fail(config, 404, 'Evaluation not found')
         }
+        if (body.progress !== undefined && body.progress !== null && !isValidProgress(body.progress)) {
+          return fail(config, 422, 'El avance debe ser un entero entre 0 y 100')
+        }
         const nowIso = new Date().toISOString()
         const plan: GuestActionPlan = {
           id: guestId('plan'),
@@ -262,7 +264,7 @@ export async function guestAdapter(config: InternalAxiosRequestConfig): Promise<
           where: body.where ?? null,
           how: body.how ?? null,
           how_much: body.how_much ?? null,
-          progress: normalizeProgress(body.progress),
+          progress: body.progress === undefined || body.progress === null ? 0 : Number(body.progress),
           evidence_url: body.evidence_url || null,
           start_date: body.start_date || null,
           reminder_sent: false,
@@ -304,7 +306,13 @@ export async function guestAdapter(config: InternalAxiosRequestConfig): Promise<
           }
         }
         if (Object.prototype.hasOwnProperty.call(body, 'progress')) {
-          current.progress = normalizeProgress(body.progress)
+          if (body.progress === null) {
+            current.progress = null
+          } else if (isValidProgress(body.progress)) {
+            current.progress = Number(body.progress)
+          } else {
+            return fail(config, 422, 'El avance debe ser un entero entre 0 y 100')
+          }
         }
         current.updated_at = new Date().toISOString()
         return ok(config, clone(current))

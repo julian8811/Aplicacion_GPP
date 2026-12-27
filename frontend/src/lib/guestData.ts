@@ -195,7 +195,7 @@ export interface GuestActionPlan {
   where?: string | null
   how?: string | null
   how_much?: string | null
-  progress?: number
+  progress?: number | null
   evidence_url?: string | null
   start_date?: string | null
   reminder_sent?: boolean

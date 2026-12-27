@@ -9,7 +9,8 @@ async def get_current_user(authorization: Optional[str] = Header(None)) -> dict:
     """
     Validates the JWT token from Authorization header and returns the user.
     Role, email, and establishment name come from the profiles table when
-    available, falling back to valid user metadata or the editor role.
+    available. Roles are never read from user-controlled metadata; when the
+    profile is missing the user is treated as 'editor'.
     Raises 401 if token is missing or invalid.
     """
     if not authorization or not authorization.startswith("Bearer "):
@@ -25,10 +26,9 @@ async def get_current_user(authorization: Optional[str] = Header(None)) -> dict:
         raise HTTPException(status_code=401, detail="Invalid or expired token")
 
     user_metadata = getattr(user, "user_metadata", None) or {}
-    metadata_role = user_metadata.get("role")
-    role = metadata_role if metadata_role in VALID_ROLES else "editor"
+    role = "editor"
     email = user.email or user_metadata.get("email") or ""
-    establishment_name = user_metadata.get("establishment_name")
+    establishment_name = None
 
     try:
         profile_response = (
@@ -47,7 +47,7 @@ async def get_current_user(authorization: Optional[str] = Header(None)) -> dict:
             if profile.get("establishment_name") is not None:
                 establishment_name = profile.get("establishment_name")
     except Exception:
-        # Profile lookup is best-effort; JWT claims remain the fallback.
+        # Profile lookup is best-effort; privilege stays at the safe editor role.
         pass
 
     return {

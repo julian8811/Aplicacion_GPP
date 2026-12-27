@@ -10,7 +10,7 @@
 
 -- PROFILES (user profiles and branding)
 CREATE TABLE IF NOT EXISTS profiles (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
     email TEXT,
     full_name TEXT,
     role TEXT DEFAULT 'editor',
@@ -23,9 +23,6 @@ CREATE TABLE IF NOT EXISTS profiles (
     created_at TIMESTAMPTZ DEFAULT now(),
     updated_at TIMESTAMPTZ DEFAULT now()
 );
--- NOTE: profiles.id has no FK to auth.users because the legacy guest profile
--- (00000000-0000-0000-0000-000000000000) is not an auth user. The auth trigger
--- below creates profiles with id = auth.users.id.
 
 -- EVALUATIONS (PA/PO evaluations)
 CREATE TABLE IF NOT EXISTS evaluations (
@@ -241,13 +238,6 @@ DROP POLICY IF EXISTS "benchmarks_select_public" ON industry_benchmarks;
 CREATE POLICY "benchmarks_select_public" ON industry_benchmarks
     FOR SELECT TO anon, authenticated
     USING (true);
-
--- ----------------------------------------------------------------------------
--- Legacy guest profile (kept for backwards compatibility)
--- ----------------------------------------------------------------------------
-INSERT INTO profiles (id, email, full_name, role, establishment_name)
-VALUES ('00000000-0000-0000-0000-000000000000', 'guest@local', 'Guest User', 'owner', NULL)
-ON CONFLICT (id) DO NOTHING;
 
 -- ============================================================================
 -- Verification:

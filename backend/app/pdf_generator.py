@@ -28,7 +28,7 @@ def crear_pdf_auditoria(nombre_est, fecha, resultados, evals_pa, evals_po,
     """
     # Default primary color to blue if not provided
     if not primary_color:
-        primary_color = "#2563eb"
+        primary_color = "#172139"
 
     # Parse hex color to RGB
     header_rgb = _hex_to_rgb(primary_color)

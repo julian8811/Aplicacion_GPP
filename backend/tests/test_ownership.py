@@ -40,7 +40,7 @@ PROFILE = {
     "full_name": "Owner",
     "role": "owner",
     "establishment_name": "Mi Restaurante",
-    "logo_url": "data:image/png;base64,AAAA",
+    "logo_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
     "primary_color": "#172139",
     "footer_text": "Footer Colmayor",
     "notification_preferences": {
@@ -613,3 +613,101 @@ def test_signup_grants_owner_only_for_configured_bootstrap_email(
     created = [p for p in fake_db.tables["profiles"] if p["id"] == "new-user-id"]
     assert created and created[0]["role"] == "owner"
     assert created_users[0]["user_metadata"]["role"] == "owner"
+
+
+def test_sql_profiles_link_and_safe_trigger():
+    from pathlib import Path
+
+    repo = Path(__file__).resolve().parents[2]
+    schema = (repo / "backend/supabase_schema.sql").read_text()
+    migration = (repo / "supabase/migrations/007_align_schema_and_rls.sql").read_text()
+
+    assert "raw_user_meta_data ->> 'role'" not in schema + migration
+    assert "REFERENCES auth.users(id) ON DELETE CASCADE" in schema
+    assert "ADD CONSTRAINT profiles_id_fkey" in migration
+    assert "FOREIGN KEY (id) REFERENCES auth.users(id) ON DELETE CASCADE" in migration
+
+
+def test_excel_export_includes_profile_branding(api_client, seed_db):
+    import io
+
+    from openpyxl import load_workbook
+
+    response = api_client.get("/api/export/excel/ev-own")
+    assert response.status_code == 200
+    wb = load_workbook(io.BytesIO(response.content))
+    text = " ".join(
+        str(cell.value)
+        for ws in wb.worksheets
+        for row in ws.iter_rows()
+        for cell in row
+        if cell.value is not None
+    )
+    assert PROFILE["establishment_name"] in text
+    assert PROFILE["footer_text"] in text
+    fills = {
+        str(cell.fill.fgColor.rgb).upper()
+        for ws in wb.worksheets
+        for row in ws.iter_rows()
+        for cell in row
+        if cell.fill is not None and cell.fill.fgColor is not None and cell.fill.fgColor.rgb
+    }
+    assert any("172139" in fill for fill in fills)
+    assert any(getattr(ws, "_images", []) for ws in wb.worksheets)
+
+
+def test_current_user_ignores_forged_metadata_role(monkeypatch, fake_db):
+    import asyncio
+
+    import app.core.dependencies as deps_module
+
+    fake_user = SimpleNamespace(
+        id="ghost", email="ghost@example.com", user_metadata={"role": "owner"}
+    )
+    fake_auth = SimpleNamespace(
+        auth=SimpleNamespace(
+            set_session=lambda **kwargs: SimpleNamespace(user=fake_user)
+        )
+    )
+    monkeypatch.setattr(deps_module, "get_supabase_client", lambda: fake_auth)
+    monkeypatch.setattr(deps_module, "get_db", lambda: fake_db)
+    fake_db.tables["profiles"] = []
+
+    user = asyncio.run(deps_module.get_current_user("Bearer token"))
+    assert user["role"] == "editor"
+
+
+def test_auth_profile_resolution_ignores_metadata_role():
+    user = SimpleNamespace(email="ghost@example.com", user_metadata={"role": "admin"})
+    role, _, _ = auth_module._resolve_profile_data(user, None)
+    assert role == "editor"
+
+
+def test_foreign_template_schedule_mutations_denied(api_client, seed_db, fake_db):
+    fake_db.tables["evaluation_templates"] = [
+        {"id": "tpl-other", "name": "other", "created_by": "user-b", "is_public": False}
+    ]
+    assert api_client.get("/api/templates/tpl-other").status_code == 403
+    assert api_client.put("/api/templates/tpl-other", json={"name": "hacked"}).status_code == 403
+    assert api_client.delete("/api/templates/tpl-other").status_code == 403
+    assert api_client.get("/api/schedules/sched-foreign").status_code == 403
+    assert api_client.put("/api/schedules/sched-foreign", json={"name": "hacked"}).status_code == 403
+    assert api_client.delete("/api/schedules/sched-foreign").status_code == 403
+    assert fake_db.tables["evaluation_templates"][0]["name"] == "other"
+
+
+def test_comparison_recommendations_reject_foreign_eval(api_client, seed_db):
+    assert api_client.get("/api/comparison/ev-own/ev-other").status_code == 404
+    assert api_client.get("/api/comparison/ev-other/ev-own").status_code == 404
+    assert (
+        api_client.get("/api/recommendations", params={"evaluation_id": "ev-other"}).status_code
+        == 404
+    )
+
+
+def test_backup_requires_admin_profile_role(api_client, seed_db, fake_db):
+    assert api_client.get("/api/export/backup").status_code == 403
+    fake_db.tables["profiles"][0]["role"] = "admin"
+    response = api_client.get("/api/export/backup")
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/zip"

@@ -58,6 +58,6 @@ async def get_branding(user: dict = Depends(get_current_user)):
         return response.data[0]
     return {
         "logo_url": None,
-        "primary_color": "#2563eb",  # Default blue
+        "primary_color": "#172139",  # Institutional navy
         "footer_text": None
     }

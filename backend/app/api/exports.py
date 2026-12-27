@@ -1,15 +1,28 @@
 from fastapi import APIRouter, HTTPException, Depends
 from fastapi.responses import Response
+from app.config import get_settings
 from app.recomendaciones import MATRIZ_RECOMENDACIONES
 from app.core.dependencies import get_current_user
 from app.core.supabase import get_db
+from app.pdf_generator import _fetch_image_data
 from openpyxl import Workbook
+from openpyxl.drawing.image import Image as XLImage
 from openpyxl.styles import Font, Alignment, PatternFill, Border, Side
 from openpyxl.utils import get_column_letter
 from datetime import datetime
 import io
+import re
 
 router = APIRouter(prefix="/export", tags=["export"])
+
+DEFAULT_BRAND_COLOR = "172139"
+
+
+def _normalize_brand_color(value) -> str:
+    """Return a 6-digit hex color for openpyxl, falling back to institutional navy."""
+    if isinstance(value, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", value.strip()):
+        return value.strip().lstrip("#").upper()
+    return DEFAULT_BRAND_COLOR
 
 
 def _get_score_status(pct: float) -> str:
@@ -175,9 +188,9 @@ def _create_styled_cell(ws, row, col, value, bold=False, fill_color=None, alignm
     return cell
 
 
-def _style_header(ws, row, num_cols):
-    """Apply header styling to a row."""
-    header_fill = PatternFill(start_color="3b82f6", end_color="3b82f6", fill_type="solid")
+def _style_header(ws, row, num_cols, fill_color: str = DEFAULT_BRAND_COLOR):
+    """Apply branded header styling to a row."""
+    header_fill = PatternFill(start_color=fill_color, end_color=fill_color, fill_type="solid")
     header_font = Font(bold=True, color="FFFFFF")
     thin_border = Border(
         left=Side(style='thin'),
@@ -211,6 +224,21 @@ async def export_evaluation_to_excel(evaluation_id: str, user: dict = Depends(ge
         raise HTTPException(status_code=404, detail="Evaluation not found")
     
     evaluation = response.data[0]
+
+    # User branding (same source as the PDF report)
+    profile_response = (
+        supabase.table("profiles").select("*").eq("id", user["id"]).execute()
+    )
+    profile = profile_response.data[0] if profile_response.data else {}
+    settings = get_settings()
+    establishment_name = (
+        profile.get("establishment_name")
+        or getattr(settings, "establishment_name", None)
+        or "Establecimiento GPP"
+    )
+    primary_color = _normalize_brand_color(profile.get("primary_color"))
+    footer_text = profile.get("footer_text") or ""
+    logo_url = profile.get("logo_url")
     
     evals_pa = evaluation.get("evaluaciones_pa", {})
     evals_po = evaluation.get("evaluaciones_po", {})
@@ -268,8 +296,22 @@ async def export_evaluation_to_excel(evaluation_id: str, user: dict = Depends(ge
     # Header
     ws1.merge_cells('A1:E1')
     header_cell = ws1.cell(row=1, column=1, value="RESULTADOS DE AUDITORÍA")
-    header_cell.font = Font(bold=True, size=14)
+    header_cell.font = Font(bold=True, size=14, color=primary_color)
     header_cell.alignment = Alignment(horizontal='center')
+
+    # Brand logo (optional)
+    if logo_url:
+        try:
+            logo_data = _fetch_image_data(logo_url)
+            if logo_data:
+                logo = XLImage(logo_data)
+                ratio = logo.height / logo.width if logo.width else 1
+                logo.width = 96
+                logo.height = max(1, int(96 * ratio))
+                ws1.add_image(logo, "D2")
+        except Exception:
+            # Branding failures never block the export.
+            pass
     
     # Evaluation info
     eval_date = evaluation.get("fecha", "")
@@ -281,6 +323,7 @@ async def export_evaluation_to_excel(evaluation_id: str, user: dict = Depends(ge
                 pass
     
     resume_data = [
+        ("Establecimiento", establishment_name),
         ("Fecha", eval_date or "N/A"),
         ("Porcentaje General", f"{general_pct:.1f}%"),
         ("Porcentaje PA (Gestión)", f"{pa_pct:.1f}%"),
@@ -291,10 +334,16 @@ async def export_evaluation_to_excel(evaluation_id: str, user: dict = Depends(ge
     for idx, (label, value) in enumerate(resume_data, start=3):
         _create_styled_cell(ws1, idx, 1, label, bold=True)
         ws1.cell(row=idx, column=2, value=value)
+
+    if footer_text:
+        footer_row = 3 + len(resume_data) + 1
+        footer_cell = ws1.cell(row=footer_row, column=1, value=footer_text)
+        footer_cell.font = Font(size=9, italic=True)
+        ws1.oddFooter.center.text = footer_text
     
     # Set column widths
     ws1.column_dimensions['A'].width = 25
-    ws1.column_dimensions['B'].width = 20
+    ws1.column_dimensions['B'].width = 30
     
     # ========== Sheet 2: Desglose PA ==========
     ws2 = wb.create_sheet("Desglose PA")
@@ -305,7 +354,7 @@ async def export_evaluation_to_excel(evaluation_id: str, user: dict = Depends(ge
     header_cell.alignment = Alignment(horizontal='center')
     
     # Headers
-    _style_header(ws2, 2, 3)
+    _style_header(ws2, 2, 3, primary_color)
     ws2.cell(row=2, column=1, value="Aspecto")
     ws2.cell(row=2, column=2, value="Porcentaje")
     ws2.cell(row=2, column=3, value="Estado")
@@ -332,7 +381,7 @@ async def export_evaluation_to_excel(evaluation_id: str, user: dict = Depends(ge
     header_cell.alignment = Alignment(horizontal='center')
     
     # Headers
-    _style_header(ws3, 2, 3)
+    _style_header(ws3, 2, 3, primary_color)
     ws3.cell(row=2, column=1, value="Aspecto")
     ws3.cell(row=2, column=2, value="Porcentaje")
     ws3.cell(row=2, column=3, value="Estado")
@@ -359,7 +408,7 @@ async def export_evaluation_to_excel(evaluation_id: str, user: dict = Depends(ge
     header_cell.alignment = Alignment(horizontal='center')
     
     # Headers
-    _style_header(ws4, 2, 5)
+    _style_header(ws4, 2, 5, primary_color)
     ws4.cell(row=2, column=1, value="Aspecto")
     ws4.cell(row=2, column=2, value="Pregunta")
     ws4.cell(row=2, column=3, value="Contexto")
@@ -392,7 +441,7 @@ async def export_evaluation_to_excel(evaluation_id: str, user: dict = Depends(ge
     header_cell.alignment = Alignment(horizontal='center')
     
     # Headers
-    _style_header(ws5, 2, 3)
+    _style_header(ws5, 2, 3, primary_color)
     ws5.cell(row=2, column=1, value="Prioridad")
     ws5.cell(row=2, column=2, value="Elemento")
     ws5.cell(row=2, column=3, value="Recomendación")
@@ -419,7 +468,7 @@ async def export_evaluation_to_excel(evaluation_id: str, user: dict = Depends(ge
     header_cell.alignment = Alignment(horizontal='center')
     
     # Headers
-    _style_header(ws6, 2, 5)
+    _style_header(ws6, 2, 5, primary_color)
     ws6.cell(row=2, column=1, value="Acción")
     ws6.cell(row=2, column=2, value="Estado")
     ws6.cell(row=2, column=3, value="Responsable")

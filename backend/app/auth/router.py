@@ -22,18 +22,16 @@ VALID_ROLES = {"owner", "editor", "admin"}
 
 
 def _resolve_profile_data(user, profile: Optional[dict]) -> tuple:
-    """Resolve role, email, and establishment name from profile with metadata fallback."""
+    """Resolve role, email, and establishment name from the profile table.
+
+    Roles are never read from user-controlled metadata; unknown or missing
+    profiles resolve to the safe 'editor' role.
+    """
     profile = profile or {}
     metadata = getattr(user, "user_metadata", None) or {}
 
     profile_role = profile.get("role")
-    metadata_role = metadata.get("role")
-    if profile_role in VALID_ROLES:
-        role = profile_role
-    elif metadata_role in VALID_ROLES:
-        role = metadata_role
-    else:
-        role = "editor"
+    role = profile_role if profile_role in VALID_ROLES else "editor"
 
     email = profile.get("email") or user.email or metadata.get("email") or ""
     if profile.get("establishment_name") is not None:

@@ -60,10 +60,7 @@ END
 $$;
 
 -- ---------------------------------------------------------------------------
--- 3. profiles: align fields with backend
---    NOTE: no FK from profiles.id to auth.users(id) because the legacy guest
---    profile id 00000000-0000-0000-0000-000000000000 is not an auth user.
---    The auth trigger below creates profiles with id = auth.users.id.
+-- 3. profiles: align fields with backend and link profiles.id to auth.users
 -- ---------------------------------------------------------------------------
 ALTER TABLE IF EXISTS public.profiles
     ADD COLUMN IF NOT EXISTS email TEXT,
@@ -81,6 +78,34 @@ ALTER TABLE IF EXISTS public.profiles
 ALTER TABLE IF EXISTS public.profiles
     ALTER COLUMN notification_preferences
     SET DEFAULT '{"action_plan_reminders": true, "weekly_summary": true, "marketing": false}'::jsonb;
+
+-- Remove orphan profiles (for example the legacy guest seed) before linking
+-- profiles.id to auth.users so the FK can be enforced and deleted auth users
+-- cascade to their profile.
+DELETE FROM public.profiles p
+WHERE NOT EXISTS (
+    SELECT 1 FROM auth.users u WHERE u.id = p.id
+);
+
+DO $$
+BEGIN
+    IF to_regclass('public.profiles') IS NOT NULL
+       AND NOT EXISTS (
+           SELECT 1
+           FROM pg_constraint c
+           JOIN pg_attribute a
+             ON a.attrelid = c.conrelid
+            AND a.attnum = ANY(c.conkey)
+           WHERE c.conrelid = 'public.profiles'::regclass
+             AND c.contype = 'f'
+             AND a.attname = 'id'
+       ) THEN
+        ALTER TABLE public.profiles
+            ADD CONSTRAINT profiles_id_fkey
+            FOREIGN KEY (id) REFERENCES auth.users(id) ON DELETE CASCADE;
+    END IF;
+END
+$$;
 
 -- ---------------------------------------------------------------------------
 -- 4. Auth trigger: create profile for each new auth user

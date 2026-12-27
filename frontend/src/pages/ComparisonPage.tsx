@@ -52,9 +52,10 @@ export function ComparisonPage() {
         <CardContent className="p-6">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div>
-              <label className="block text-sm font-medium mb-2">Primera Evaluación (A)</label>
+              <label htmlFor="eval-a" className="block text-sm font-medium mb-2">Primera Evaluación (A)</label>
               <select
-                className="w-full px-3 py-2 border border-border rounded-lg bg-background"
+                id="eval-a"
+                className="w-full rounded-lg border border-border bg-white px-3 py-2 text-sm text-foreground transition-colors hover:border-colmayor-navy-300 focus-visible:border-colmayor-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-colmayor-teal/60"
                 value={evalAId}
                 onChange={(e) => setEvalAId(e.target.value)}
               >
@@ -68,9 +69,10 @@ export function ComparisonPage() {
             </div>
             
             <div>
-              <label className="block text-sm font-medium mb-2">Segunda Evaluación (B)</label>
+              <label htmlFor="eval-b" className="block text-sm font-medium mb-2">Segunda Evaluación (B)</label>
               <select
-                className="w-full px-3 py-2 border border-border rounded-lg bg-background"
+                id="eval-b"
+                className="w-full rounded-lg border border-border bg-white px-3 py-2 text-sm text-foreground transition-colors hover:border-colmayor-navy-300 focus-visible:border-colmayor-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-colmayor-teal/60"
                 value={evalBId}
                 onChange={(e) => setEvalBId(e.target.value)}
               >
@@ -103,7 +105,7 @@ export function ComparisonPage() {
             <CardContent>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 {/* General */}
-                <div className="text-center p-4 bg-slate-50 rounded-lg">
+                <div className="rounded-lg border border-border/60 bg-secondary p-4 text-center">
                   <p className="text-sm text-muted-foreground mb-2">Cumplimiento General</p>
                   <div className="flex items-center justify-center gap-4">
                     <span className={cn("text-2xl font-bold", getScoreColor(overall.eval_a.general_pct))}>
@@ -126,7 +128,7 @@ export function ComparisonPage() {
                 </div>
 
                 {/* PA */}
-                <div className="text-center p-4 bg-blue-50 rounded-lg">
+                <div className="rounded-lg border border-colmayor-navy-100 bg-colmayor-navy-50 p-4 text-center">
                   <p className="text-sm text-muted-foreground mb-2">PA (Gestión)</p>
                   <div className="flex items-center justify-center gap-4">
                     <span className={cn("text-2xl font-bold", getScoreColor(overall.eval_a.pa_pct))}>
@@ -149,7 +151,7 @@ export function ComparisonPage() {
                 </div>
 
                 {/* PO */}
-                <div className="text-center p-4 bg-orange-50 rounded-lg">
+                <div className="rounded-lg border border-colmayor-orange-100 bg-colmayor-orange-50 p-4 text-center">
                   <p className="text-sm text-muted-foreground mb-2">PO (Operaciones)</p>
                   <div className="flex items-center justify-center gap-4">
                     <span className={cn("text-2xl font-bold", getScoreColor(overall.eval_a.po_pct))}>

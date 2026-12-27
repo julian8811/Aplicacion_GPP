@@ -42,8 +42,8 @@ function DeleteConfirmationDialog({ isOpen, evaluation, onConfirm, onCancel }: D
   if (!isOpen) return null
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-      <div className="bg-background rounded-lg p-6 max-w-sm w-full mx-4 shadow-xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-colmayor-navy-950/50 backdrop-blur-sm">
+      <div className="w-full max-w-sm mx-4 rounded-lg border border-border bg-white p-6 shadow-lift">
         <h3 className="text-lg font-semibold text-foreground mb-2">Confirmar eliminación</h3>
         <p className="text-muted-foreground mb-4">
           ¿Estás seguro de que deseas eliminar la evaluación del{' '}

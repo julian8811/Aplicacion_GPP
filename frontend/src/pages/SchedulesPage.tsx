@@ -69,7 +69,7 @@ function ScheduleForm({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="ej. Evaluación trimestral"
-              className="w-full px-3 py-2 border border-border rounded-lg bg-background text-foreground"
+              className="w-full rounded-lg border border-border bg-white px-3 py-2 text-sm text-foreground transition-colors hover:border-colmayor-navy-300 focus-visible:border-colmayor-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-colmayor-teal/60"
             />
           </div>
 
@@ -80,7 +80,7 @@ function ScheduleForm({
             <select
               value={frequency}
               onChange={(e) => setFrequency(e.target.value as Schedule['frequency'])}
-              className="w-full px-3 py-2 border border-border rounded-lg bg-background text-foreground"
+              className="w-full rounded-lg border border-border bg-white px-3 py-2 text-sm text-foreground transition-colors hover:border-colmayor-navy-300 focus-visible:border-colmayor-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-colmayor-teal/60"
             >
               {frequencyOptions.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -98,7 +98,7 @@ function ScheduleForm({
               type="datetime-local"
               value={nextDue}
               onChange={(e) => setNextDue(e.target.value)}
-              className="w-full px-3 py-2 border border-border rounded-lg bg-background text-foreground"
+              className="w-full rounded-lg border border-border bg-white px-3 py-2 text-sm text-foreground transition-colors hover:border-colmayor-navy-300 focus-visible:border-colmayor-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-colmayor-teal/60"
             />
           </div>
 
@@ -112,7 +112,7 @@ function ScheduleForm({
               onChange={(e) => setReminderDays(parseInt(e.target.value) || 7)}
               min={1}
               max={30}
-              className="w-full px-3 py-2 border border-border rounded-lg bg-background text-foreground"
+              className="w-full rounded-lg border border-border bg-white px-3 py-2 text-sm text-foreground transition-colors hover:border-colmayor-navy-300 focus-visible:border-colmayor-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-colmayor-teal/60"
             />
           </div>
 

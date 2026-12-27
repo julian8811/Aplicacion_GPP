@@ -9,6 +9,7 @@ import { BarChart3, ClipboardList, TrendingUp, Calendar, Activity, PlusCircle, E
 import { formatDate, getScoreColor } from '@/lib/utils'
 import { Skeleton } from '@/components/shared/Skeleton'
 import { ActionPlanSummaryWidget } from '@/components/dashboard/ActionPlanSummaryWidget'
+import { BRAND, getScoreHex } from '@/lib/brand'
 
 export function DashboardPage() {
   const { user, isGuest } = useAuth()
@@ -24,11 +25,7 @@ export function DashboardPage() {
   const latestEval = evaluations?.[0]
 
   // Health index gauge color
-  const getGaugeColor = (pct: number) => {
-    if (pct >= 75) return '#059669' // green
-    if (pct >= 60) return '#d97706' // yellow
-    return '#be123c' // red
-  }
+  const getGaugeColor = (pct: number) => getScoreHex(pct)
 
   const displayName = isGuest
     ? 'Invitado'
@@ -37,32 +34,45 @@ export function DashboardPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between flex-wrap gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-foreground">
-            Hola, {displayName}
-          </h1>
-          {isGuest && (
-            <p className="text-muted-foreground text-sm">
-              Modo invitado - los cambios no se guardaran
+      <div className="relative overflow-hidden rounded-lg border border-border bg-white p-6 shadow-ambient">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-colmayor-teal/10 blur-2xl"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute right-0 top-0 h-full w-1 bg-gradient-to-b from-colmayor-teal via-colmayor-cyan to-colmayor-lime"
+        />
+        <div className="relative flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-colmayor-teal-700">
+              Panel de gestión
             </p>
-          )}
-        </div>
-        <div className="flex gap-2 items-center">
-          {evaluations && evaluations.length >= 2 && (
-            <Link to="/benchmarking">
-              <Badge variant="success" className="flex items-center gap-1 px-3 py-1.5">
-                <BarChart2 className="w-3.5 h-3.5" />
-                Benchmarking disponible
-              </Badge>
+            <h1 className="mt-1 text-2xl font-bold tracking-tight text-foreground md:text-3xl">
+              Hola, {displayName}
+            </h1>
+            {isGuest && (
+              <p className="mt-1 text-sm text-muted-foreground">
+                Modo invitado - los cambios no se guardaran
+              </p>
+            )}
+          </div>
+          <div className="flex gap-2 items-center flex-wrap">
+            {evaluations && evaluations.length >= 2 && (
+              <Link to="/benchmarking">
+                <Badge variant="success" className="flex items-center gap-1 px-3 py-1.5">
+                  <BarChart2 className="w-3.5 h-3.5" />
+                  Benchmarking disponible
+                </Badge>
+              </Link>
+            )}
+            <Link to="/evaluate">
+              <Button>
+                <PlusCircle className="w-4 h-4 mr-2" />
+                Nueva Evaluacion
+              </Button>
             </Link>
-          )}
-          <Link to="/evaluate">
-            <Button>
-              <PlusCircle className="w-4 h-4 mr-2" />
-              Nueva Evaluacion
-            </Button>
-          </Link>
+          </div>
         </div>
       </div>
 
@@ -72,7 +82,7 @@ export function DashboardPage() {
         <Card className="lg:col-span-1">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Activity className="w-5 h-5" />
+              <Activity className="w-5 h-5 text-colmayor-teal" />
               Indice de Salud
             </CardTitle>
           </CardHeader>
@@ -90,7 +100,7 @@ export function DashboardPage() {
                     <path
                       d="M 15 80 A 35 35 0 1 1 85 80"
                       fill="none"
-                      stroke="#e2e8f0"
+                      stroke={BRAND.border}
                       strokeWidth="10"
                       strokeLinecap="round"
                     />
@@ -140,8 +150,8 @@ export function DashboardPage() {
                     <p className="text-3xl font-bold">{evaluations?.length || 0}</p>
                   </Skeleton>
                 </div>
-                <div className="w-12 h-12 rounded-full bg-success/10 flex items-center justify-center">
-                  <TrendingUp className="w-6 h-6 text-success" />
+                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-colmayor-teal-50 text-colmayor-teal-700">
+                  <TrendingUp className="w-6 h-6" />
                 </div>
               </div>
             </CardContent>
@@ -160,8 +170,8 @@ export function DashboardPage() {
                     </p>
                   </Skeleton>
                 </div>
-                <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center">
-                  <BarChart3 className="w-6 h-6 text-primary" />
+                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-colmayor-navy-50 text-colmayor-navy">
+                  <BarChart3 className="w-6 h-6" />
                 </div>
               </div>
             </CardContent>
@@ -180,8 +190,8 @@ export function DashboardPage() {
                     </p>
                   </Skeleton>
                 </div>
-                <div className="w-12 h-12 rounded-full bg-accent/10 flex items-center justify-center">
-                  <ClipboardList className="w-6 h-6 text-accent" />
+                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-colmayor-cyan-50 text-colmayor-cyan-700">
+                  <ClipboardList className="w-6 h-6" />
                 </div>
               </div>
             </CardContent>
@@ -200,8 +210,8 @@ export function DashboardPage() {
                     </p>
                   </Skeleton>
                 </div>
-                <div className="w-12 h-12 rounded-full bg-warning/10 flex items-center justify-center">
-                  <Calendar className="w-6 h-6 text-warning" />
+                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-colmayor-orange-50 text-warning">
+                  <Calendar className="w-6 h-6" />
                 </div>
               </div>
             </CardContent>
@@ -247,7 +257,7 @@ export function DashboardPage() {
               {evaluations.slice(0, 5).map((eval_: any) => (
                 <div
                   key={eval_.id}
-                  className="flex items-center justify-between p-4 bg-secondary rounded-lg hover:bg-secondary/80 transition-colors"
+                  className="flex items-center justify-between rounded-lg border border-border/60 bg-secondary p-4 transition-colors hover:border-colmayor-teal-200 hover:bg-colmayor-teal-50/50"
                 >
                   <div className="flex-1">
                     <p className="font-medium">{formatDate(eval_.fecha)}</p>

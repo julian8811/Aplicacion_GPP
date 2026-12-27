@@ -9,9 +9,9 @@ import { cn } from '@/lib/utils'
 // Priority badge colors
 function PriorityBadge({ priority }: { priority: string }) {
   const colors: Record<string, string> = {
-    ALTA: 'bg-red-100 text-red-800 border-red-200',
-    MEDIA: 'bg-yellow-100 text-yellow-800 border-yellow-200',
-    BAJA: 'bg-green-100 text-green-800 border-green-200',
+    ALTA: 'bg-error/10 text-error border-error/25',
+    MEDIA: 'bg-warning/10 text-warning border-warning/25',
+    BAJA: 'bg-colmayor-teal-50 text-colmayor-teal-800 border-colmayor-teal-200',
   }
   
   return (
@@ -130,6 +130,7 @@ function FilterBar({
         size="sm" 
         variant={priorityFilter === 'ALL' ? 'default' : 'outline'}
         onClick={() => onFilterChange('ALL')}
+        aria-pressed={priorityFilter === 'ALL'}
       >
         Todas
       </Button>
@@ -137,7 +138,8 @@ function FilterBar({
         size="sm" 
         variant={priorityFilter === 'ALTA' ? 'default' : 'outline'}
         onClick={() => onFilterChange('ALTA')}
-        className={priorityFilter === 'ALTA' ? 'bg-red-600 hover:bg-red-700' : ''}
+        aria-pressed={priorityFilter === 'ALTA'}
+        className={priorityFilter === 'ALTA' ? 'bg-error hover:bg-error/90' : ''}
       >
         ALTA
       </Button>
@@ -145,7 +147,8 @@ function FilterBar({
         size="sm" 
         variant={priorityFilter === 'MEDIA' ? 'default' : 'outline'}
         onClick={() => onFilterChange('MEDIA')}
-        className={priorityFilter === 'MEDIA' ? 'bg-yellow-600 hover:bg-yellow-700' : ''}
+        aria-pressed={priorityFilter === 'MEDIA'}
+        className={priorityFilter === 'MEDIA' ? 'bg-warning hover:bg-warning/90' : ''}
       >
         MEDIA
       </Button>

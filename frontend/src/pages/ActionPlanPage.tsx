@@ -33,9 +33,9 @@ function StatusDropdown({
   const [open, setOpen] = useState(false)
   
   const statuses = [
-    { value: 'pendiente', label: 'Pendiente', className: 'bg-red-100 text-red-800 border-red-200' },
-    { value: 'en_progreso', label: 'En Progreso', className: 'bg-yellow-100 text-yellow-800 border-yellow-200' },
-    { value: 'completada', label: 'Completada', className: 'bg-green-100 text-green-800 border-green-200' },
+    { value: 'pendiente', label: 'Pendiente', className: 'bg-error/10 text-error border-error/25' },
+    { value: 'en_progreso', label: 'En Progreso', className: 'bg-warning/10 text-warning border-warning/25' },
+    { value: 'completada', label: 'Completada', className: 'bg-colmayor-teal-50 text-colmayor-teal-800 border-colmayor-teal-200' },
   ]
   
   const currentConfig = statuses.find(s => s.value === currentStatus) || statuses[0]
@@ -55,7 +55,7 @@ function StatusDropdown({
         <ChevronDown className="w-3 h-3 text-muted-foreground" />
       </button>
       {open && (
-        <div className="absolute z-10 mt-1 w-40 bg-white border rounded-md shadow-lg">
+        <div className="absolute z-10 mt-1 w-40 bg-white border border-border rounded-md shadow-lift">
           {statuses.map((status) => (
             <button
               key={status.value}
@@ -114,7 +114,7 @@ function EditableCell({
           type={type}
           value={tempValue}
           onChange={(e) => setTempValue(e.target.value)}
-          className="w-full px-2 py-1 text-sm border rounded focus:outline-none focus:ring-2 focus:ring-primary/50"
+          className="w-full rounded border border-border bg-white px-2 py-1 text-sm text-foreground focus-visible:border-colmayor-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-colmayor-teal/60"
           placeholder={placeholder}
           autoFocus
           onKeyDown={(e) => {
@@ -122,10 +122,10 @@ function EditableCell({
             if (e.key === 'Escape') handleCancel()
           }}
         />
-        <button onClick={handleSave} className="p-1 text-green-600 hover:bg-green-50 rounded">
+        <button onClick={handleSave} className="p-1 text-success hover:bg-success/10 rounded" title="Guardar">
           <Check className="w-4 h-4" />
         </button>
-        <button onClick={handleCancel} className="p-1 text-red-600 hover:bg-red-50 rounded">
+        <button onClick={handleCancel} className="p-1 text-error hover:bg-error/10 rounded" title="Cancelar">
           <X className="w-4 h-4" />
         </button>
       </div>
@@ -153,7 +153,7 @@ function AutoPopulateDialog({
   onCancel: () => void
 }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-colmayor-navy-950/50 backdrop-blur-sm">
       <Card className="w-full max-w-md mx-4">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
@@ -185,10 +185,10 @@ function DeleteConfirmation({
   onCancel: () => void
 }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-colmayor-navy-950/50 backdrop-blur-sm">
       <Card className="w-full max-w-md mx-4">
         <CardHeader>
-          <CardTitle className="text-red-600">Confirmar eliminación</CardTitle>
+          <CardTitle className="text-error">Confirmar eliminación</CardTitle>
         </CardHeader>
         <CardContent>
           <p className="text-sm text-muted-foreground mb-4">
@@ -288,7 +288,7 @@ function NewActionPlanForm({
               value={action}
               onChange={(e) => setAction(e.target.value)}
               placeholder="Descripción de la acción a realizar..."
-              className="w-full px-3 py-2 text-sm border rounded-md focus:outline-none focus:ring-2 focus:ring-primary/50 min-h-[80px] resize-y"
+              className="min-h-[80px] w-full resize-y rounded-md border border-border bg-white px-3 py-2 text-sm text-foreground transition-colors hover:border-colmayor-navy-300 focus-visible:border-colmayor-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-colmayor-teal/60"
               required
             />
           </div>
@@ -531,7 +531,7 @@ export function ActionPlanPage() {
                     <td className="py-3 px-4 text-right">
                       <button
                         onClick={() => handleDelete(plan.id)}
-                        className="p-2 text-red-600 hover:bg-red-50 rounded transition-colors"
+                        className="p-2 text-error hover:bg-error/10 rounded transition-colors"
                         title="Eliminar"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -554,17 +554,17 @@ export function ActionPlanPage() {
                 Total: <span className="font-medium text-foreground">{sortedPlans.length}</span> acciones
               </span>
               <span className="text-muted-foreground">
-                Pendientes: <span className="font-medium text-red-600">
+                Pendientes: <span className="font-medium text-error">
                   {sortedPlans.filter(p => p.status === 'pendiente').length}
                 </span>
               </span>
               <span className="text-muted-foreground">
-                En Progreso: <span className="font-medium text-yellow-600">
+                En Progreso: <span className="font-medium text-warning">
                   {sortedPlans.filter(p => p.status === 'en_progreso').length}
                 </span>
               </span>
               <span className="text-muted-foreground">
-                Completadas: <span className="font-medium text-green-600">
+                Completadas: <span className="font-medium text-success">
                   {sortedPlans.filter(p => p.status === 'completada').length}
                 </span>
               </span>

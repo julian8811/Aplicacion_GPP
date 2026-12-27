@@ -310,9 +310,9 @@ export function EvaluationWizardPage() {
                     <div
                       className={cn(
                         "w-10 h-10 rounded-full flex items-center justify-center font-semibold text-sm transition-all",
-                        status === 'completed' && "bg-green-500 text-white",
-                        status === 'current' && "bg-primary text-white",
-                        status === 'pending' && "bg-slate-200 text-slate-500"
+                        status === 'completed' && "bg-colmayor-teal text-white",
+                        status === 'current' && "bg-primary text-white ring-2 ring-colmayor-teal/30 ring-offset-2",
+                        status === 'pending' && "bg-colmayor-navy-100 text-muted-foreground"
                       )}
                     >
                       {status === 'completed' ? (
@@ -333,7 +333,7 @@ export function EvaluationWizardPage() {
                   {index < STEPS.length - 1 && (
                     <div className={cn(
                       "w-20 h-1 mx-2 rounded",
-                      status === 'completed' ? "bg-green-500" : "bg-slate-200"
+                      status === 'completed' ? "bg-colmayor-teal" : "bg-colmayor-navy-100"
                     )} />
                   )}
                 </div>
@@ -449,7 +449,7 @@ function ReviewStep({ paValues, poValues, onSaveDraft, onLoadDraft }: ReviewStep
           <div className="space-y-6">
             <div>
               <h3 className="text-lg font-semibold mb-3 flex items-center gap-2">
-                <span className="w-8 h-8 bg-blue-100 text-blue-700 rounded-full flex items-center justify-center text-sm font-bold">PA</span>
+                <span className="w-8 h-8 bg-primary/10 text-primary rounded-full flex items-center justify-center text-sm font-bold">PA</span>
                 Proceso Administrativo
               </h3>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -457,7 +457,7 @@ function ReviewStep({ paValues, poValues, onSaveDraft, onLoadDraft }: ReviewStep
                   const avg = calculateAspectAverage(paValues, aspect)
                   const label = ASPECT_LABELS_PA[aspect] || aspect
                   return (
-                    <div key={aspect} className="bg-slate-50 p-4 rounded-lg text-center">
+                    <div key={aspect} className="bg-secondary border border-border/60 p-4 rounded-lg text-center">
                       <p className="text-sm text-muted-foreground mb-1">{label}</p>
                       <p className="text-2xl font-bold text-foreground">{avg}%</p>
                     </div>
@@ -468,7 +468,7 @@ function ReviewStep({ paValues, poValues, onSaveDraft, onLoadDraft }: ReviewStep
 
             <div>
               <h3 className="text-lg font-semibold mb-3 flex items-center gap-2">
-                <span className="w-8 h-8 bg-green-100 text-green-700 rounded-full flex items-center justify-center text-sm font-bold">PO</span>
+                <span className="w-8 h-8 bg-success/10 text-success rounded-full flex items-center justify-center text-sm font-bold">PO</span>
                 Proceso Operativo
               </h3>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -476,7 +476,7 @@ function ReviewStep({ paValues, poValues, onSaveDraft, onLoadDraft }: ReviewStep
                   const avg = calculateAspectAverage(poValues, aspect)
                   const label = ASPECT_LABELS_PO[aspect] || aspect
                   return (
-                    <div key={aspect} className="bg-slate-50 p-4 rounded-lg text-center">
+                    <div key={aspect} className="bg-secondary border border-border/60 p-4 rounded-lg text-center">
                       <p className="text-sm text-muted-foreground mb-1">{label}</p>
                       <p className="text-2xl font-bold text-foreground">{avg}%</p>
                     </div>

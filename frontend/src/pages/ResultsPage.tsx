@@ -20,6 +20,7 @@ import { Download, Plus, ExternalLink, ChevronDown, ChevronUp } from 'lucide-rea
 import { useState } from 'react'
 import { cn, getScoreColor } from '@/lib/utils'
 import { toast } from '@/lib/toast'
+import { BRAND, CHART_SERIES_PA, CHART_SERIES_PO, getScoreHex } from '@/lib/brand'
 
 // Types for ResultsPage
 interface ResultsData {
@@ -40,9 +41,7 @@ interface ResultsData {
 
 // Helper to get gauge color based on percentage
 function getGaugeColor(pct: number): string {
-  if (pct >= 75) return '#22c55e' // green
-  if (pct >= 60) return '#eab308' // yellow
-  return '#ef4444' // red
+  return getScoreHex(pct)
 }
 
 // Gauge component using RadialBarChart
@@ -63,7 +62,7 @@ function HealthGauge({ percentage }: { percentage: number }) {
           endAngle={0}
         >
           <RadialBar
-            background={{ fill: '#e5e7eb' }}
+            background={{ fill: BRAND.border }}
             dataKey="value"
             cornerRadius={10}
           />
@@ -109,7 +108,7 @@ function AspectBarChart({
               dataKey="percentage"
               position="right"
               formatter={(v: number) => `${v.toFixed(0)}%`}
-              style={{ fontSize: 12, fill: '#666' }}
+              style={{ fontSize: 12, fill: BRAND.mutedText }}
             />
           </Bar>
         </BarChart>
@@ -149,6 +148,7 @@ function DetailTable({
             onClick={() =>
               setExpandedAspect(expandedAspect === aspect ? null : aspect)
             }
+            aria-expanded={expandedAspect === aspect}
             className="w-full flex items-center justify-between p-3 bg-secondary hover:bg-secondary/80 transition-colors"
           >
             <span className="font-medium">{aspect}</span>
@@ -172,8 +172,8 @@ function DetailTable({
             </div>
           </button>
           {expandedAspect === aspect && (
-            <div className="p-3">
-              <table className="w-full text-sm">
+            <div className="overflow-x-auto p-3">
+              <table className="w-full min-w-[420px] text-sm">
                 <thead>
                   <tr className="border-b">
                     <th className="text-left py-2 text-muted-foreground">Pregunta</th>
@@ -432,7 +432,7 @@ export function ResultsPage() {
           <AspectBarChart
             data={paAspects}
             title="Porcentaje por aspecto"
-            colors={['#3b82f6', '#6366f1', '#8b5cf6', '#a855f7']}
+            colors={[...CHART_SERIES_PA]}
           />
         </CardContent>
       </Card>
@@ -446,7 +446,7 @@ export function ResultsPage() {
           <AspectBarChart
             data={poAspects}
             title="Porcentaje por aspecto"
-            colors={['#f97316', '#fb923c', '#fdba74']}
+            colors={[...CHART_SERIES_PO]}
           />
         </CardContent>
       </Card>

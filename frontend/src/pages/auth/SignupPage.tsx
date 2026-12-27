@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/hooks/useAuth'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
+import { AuthLayout } from '@/components/auth/AuthLayout'
 import { toast } from 'sonner'
 
 export function SignupPage() {
@@ -39,43 +40,43 @@ export function SignupPage() {
 
   if (isSuccess) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50 px-4">
-        <div className="max-w-md w-full text-center">
-          <div className="mb-4">
-            <div className="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-green-100">
-              <svg className="h-6 w-6 text-green-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-              </svg>
-            </div>
+      <AuthLayout>
+        <div className="rounded-lg border border-border bg-white p-8 text-center shadow-ambient">
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-colmayor-teal-50 text-colmayor-teal-700 ring-1 ring-colmayor-teal-200">
+            <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+            </svg>
           </div>
-          <h2 className="text-2xl font-bold text-gray-900">¡Registro exitoso!</h2>
-          <p className="mt-2 text-gray-600">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">¡Registro exitoso!</h1>
+          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
             Te hemos enviado un correo de confirmación. Revisa tu bandeja de entrada y confirma tu cuenta para continuar.
           </p>
-          <p className="mt-4 text-sm text-gray-500">
+          <p className="mt-4 text-xs font-medium uppercase tracking-wider text-muted-foreground">
             Redirigiendo a login...
           </p>
         </div>
-      </div>
+      </AuthLayout>
     )
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 px-4">
-      <div className="max-w-md w-full space-y-8">
-        <div>
-          <h1 className="text-3xl font-bold text-center text-gray-900">
-            GPP
-          </h1>
-          <h2 className="mt-6 text-center text-2xl font-semibold text-gray-900">
-            Crear Cuenta
-          </h2>
+    <AuthLayout>
+      <div className="rounded-lg border border-border bg-white p-6 shadow-ambient sm:p-8">
+        <div className="mb-6">
+          <span className="inline-flex items-center gap-2 rounded-full border border-colmayor-teal-200 bg-colmayor-teal-50 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-colmayor-teal-800">
+            <span className="h-1.5 w-1.5 rounded-full bg-colmayor-lime" aria-hidden="true" />
+            Cuenta institucional
+          </span>
+          <h1 className="mt-3 text-2xl font-bold tracking-tight text-foreground">Crear Cuenta</h1>
+          <p className="mt-1.5 text-sm text-muted-foreground">
+            Registra tu establecimiento para comenzar a evaluar tus procesos.
+          </p>
         </div>
 
-        <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
+        <form className="space-y-5" onSubmit={handleSubmit}>
           <div className="space-y-4">
-            <div>
-              <label htmlFor="establishmentName" className="block text-sm font-medium text-gray-700">
+            <div className="space-y-2">
+              <label htmlFor="establishmentName" className="block text-sm font-medium text-foreground">
                 Nombre del establecimiento
               </label>
               <Input
@@ -84,13 +85,13 @@ export function SignupPage() {
                 value={establishmentName}
                 onChange={(e) => setEstablishmentName(e.target.value)}
                 placeholder="Mi Restaurante"
+                autoComplete="organization"
                 required
-                className="mt-1"
               />
             </div>
 
-            <div>
-              <label htmlFor="email" className="block text-sm font-medium text-gray-700">
+            <div className="space-y-2">
+              <label htmlFor="email" className="block text-sm font-medium text-foreground">
                 Correo electrónico
               </label>
               <Input
@@ -99,13 +100,13 @@ export function SignupPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="tu@email.com"
+                autoComplete="email"
                 required
-                className="mt-1"
               />
             </div>
 
-            <div>
-              <label htmlFor="password" className="block text-sm font-medium text-gray-700">
+            <div className="space-y-2">
+              <label htmlFor="password" className="block text-sm font-medium text-foreground">
                 Contraseña
               </label>
               <Input
@@ -114,11 +115,11 @@ export function SignupPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
+                autoComplete="new-password"
                 required
                 minLength={6}
-                className="mt-1"
               />
-              <p className="mt-1 text-xs text-gray-500">
+              <p className="text-xs text-muted-foreground">
                 Mínimo 6 caracteres
               </p>
             </div>
@@ -126,6 +127,7 @@ export function SignupPage() {
 
           <Button
             type="submit"
+            size="lg"
             className="w-full"
             disabled={isLoading}
           >
@@ -133,13 +135,16 @@ export function SignupPage() {
           </Button>
         </form>
 
-        <p className="text-center text-sm text-gray-500">
+        <p className="mt-6 border-t border-border pt-5 text-center text-sm text-muted-foreground">
           ¿Ya tienes cuenta?{' '}
-          <Link to="/login" className="text-blue-600 hover:text-blue-700 font-medium">
+          <Link
+            to="/login"
+            className="rounded-sm font-semibold text-colmayor-teal-700 underline-offset-4 hover:text-colmayor-teal-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-colmayor-teal"
+          >
             Inicia sesión
           </Link>
         </p>
       </div>
-    </div>
+    </AuthLayout>
   )
 }

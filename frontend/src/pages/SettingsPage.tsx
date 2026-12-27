@@ -32,7 +32,7 @@ export function SettingsPage() {
   // Branding state
   const [branding, setBranding] = useState<BrandingSettings>({
     logo_url: null,
-    primary_color: '#2563eb',
+    primary_color: '#172139',
     footer_text: '',
   })
   const [brandingSaved, setBrandingSaved] = useState(false)
@@ -48,7 +48,7 @@ export function SettingsPage() {
           setBranding(prev => ({
             ...prev,
             logo_url: response.data.logo_url || null,
-            primary_color: response.data.primary_color || '#2563eb',
+            primary_color: response.data.primary_color || '#172139',
             footer_text: response.data.footer_text || '',
           }))
         }
@@ -305,7 +305,7 @@ export function SettingsPage() {
                   <div>
                     <label
                       htmlFor="logo-upload"
-                      className="inline-flex items-center gap-1 px-3 py-2 text-sm font-medium rounded-md border hover:bg-secondary transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1 px-3 py-2 text-sm font-medium rounded-md border border-border bg-white hover:bg-secondary transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-colmayor-teal"
                     >
                       <Upload className="h-4 w-4 mr-1" />
                       {isUploadingLogo ? 'Subiendo...' : 'Subir Logo'}
@@ -337,8 +337,8 @@ export function SettingsPage() {
                     type="text"
                     value={branding.primary_color}
                     onChange={(e) => setBranding(prev => ({ ...prev, primary_color: e.target.value }))}
-                    className="flex-1 px-3 py-2 border rounded-md text-sm"
-                    placeholder="#2563eb"
+                    className="flex-1 rounded-md border border-border bg-white px-3 py-2 text-sm text-foreground transition-colors hover:border-colmayor-navy-300 focus-visible:border-colmayor-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-colmayor-teal/60"
+                    placeholder="#172139"
                   />
                 </div>
               </div>
@@ -350,7 +350,7 @@ export function SettingsPage() {
                   type="text"
                   value={branding.footer_text}
                   onChange={(e) => setBranding(prev => ({ ...prev, footer_text: e.target.value }))}
-                  className="w-full px-3 py-2 border rounded-md text-sm"
+                  className="w-full rounded-md border border-border bg-white px-3 py-2 text-sm text-foreground transition-colors hover:border-colmayor-navy-300 focus-visible:border-colmayor-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-colmayor-teal/60"
                   placeholder="Texto personalizado para el pie del PDF"
                   maxLength={100}
                 />
@@ -413,8 +413,8 @@ function ToggleSwitch({ checked, onChange }: ToggleSwitchProps) {
       className={`
         relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent 
         transition-colors duration-200 ease-in-out focus-visible:outline-none focus-visible:ring-2 
-        focus-visible:ring-primary focus-visible:ring-offset-2
-        ${checked ? 'bg-primary' : 'bg-muted'}
+        focus-visible:ring-colmayor-teal focus-visible:ring-offset-2 focus-visible:ring-offset-background
+        ${checked ? 'bg-colmayor-teal' : 'bg-colmayor-navy-200'}
       `}
     >
       <span

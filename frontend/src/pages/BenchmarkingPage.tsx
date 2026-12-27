@@ -6,6 +6,7 @@ import { Switch } from '@/components/ui/Switch'
 import { useQuery } from '@tanstack/react-query'
 import api from '@/lib/api'
 import { formatDate, getScoreColor, cn } from '@/lib/utils'
+import { BRAND } from '@/lib/brand'
 import { Skeleton } from '@/components/shared/Skeleton'
 import {
   LineChart,
@@ -132,7 +133,7 @@ function CustomTooltip({ active, payload, label }: any) {
         {data.industry_avg !== undefined && (
           <p className="text-sm pt-1 border-t">
             <span className="text-muted-foreground">Prom. Industria:</span>{' '}
-            <span className="text-gray-500">{data.industry_avg?.toFixed(1)}%</span>
+            <span className="text-muted-foreground">{data.industry_avg?.toFixed(1)}%</span>
           </p>
         )}
       </div>
@@ -331,7 +332,7 @@ export function BenchmarkingPage() {
                     id="sector-select"
                     value={selectedSector}
                     onChange={(e) => setSelectedSector(e.target.value)}
-                    className="px-2 py-1 border border-border rounded-lg bg-background text-foreground text-sm"
+                    className="rounded-lg border border-border bg-white px-2 py-1 text-sm text-foreground transition-colors hover:border-colmayor-navy-300 focus-visible:border-colmayor-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-colmayor-teal/60"
                   >
                     {SECTOR_OPTIONS.map((sector) => (
                       <option key={sector} value={sector}>
@@ -372,7 +373,7 @@ export function BenchmarkingPage() {
                   data={chartData}
                   margin={{ top: 20, right: 30, left: 20, bottom: 60 }}
                 >
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
+                  <CartesianGrid strokeDasharray="3 3" stroke={BRAND.border} />
                   <XAxis
                     dataKey="fecha"
                     tickFormatter={(value) => formatDate(value)}
@@ -406,14 +407,14 @@ export function BenchmarkingPage() {
                     <>
                       <ReferenceLine
                         y={industryAverages.general}
-                        stroke="#9ca3af"
+                        stroke={BRAND.mutedText}
                         strokeDasharray="5 5"
                         strokeWidth={2}
                       />
                       {industryAverages.pa && (
                         <ReferenceLine
                           y={industryAverages.pa}
-                          stroke="#d1d5db"
+                          stroke={BRAND.navy300}
                           strokeDasharray="3 3"
                           strokeWidth={1}
                         />
@@ -421,7 +422,7 @@ export function BenchmarkingPage() {
                       {industryAverages.po && (
                         <ReferenceLine
                           y={industryAverages.po}
-                          stroke="#e5e7eb"
+                          stroke={BRAND.navy200}
                           strokeDasharray="3 3"
                           strokeWidth={1}
                         />
@@ -434,12 +435,12 @@ export function BenchmarkingPage() {
                     <ReferenceLine
                       key={`milestone-${idx}`}
                       x={milestone.date}
-                      stroke="#3b82f6"
+                      stroke={BRAND.teal}
                       strokeDasharray="5 5"
                       label={{
                         value: milestone.label,
                         position: 'top',
-                        fill: '#3b82f6',
+                        fill: BRAND.teal,
                         fontSize: 10,
                       }}
                     />
@@ -449,27 +450,27 @@ export function BenchmarkingPage() {
                   <Line
                     type="monotone"
                     dataKey="general_pct"
-                    stroke="#22c55e"
+                    stroke={BRAND.deep}
                     strokeWidth={3}
-                    dot={{ r: 6, fill: '#22c55e' }}
+                    dot={{ r: 6, fill: BRAND.deep }}
                     activeDot={{ r: 8 }}
                     name="general_pct"
                   />
                   <Line
                     type="monotone"
                     dataKey="pa_pct"
-                    stroke="#3b82f6"
+                    stroke={BRAND.navy}
                     strokeWidth={2}
-                    dot={{ r: 5, fill: '#3b82f6' }}
+                    dot={{ r: 5, fill: BRAND.navy }}
                     activeDot={{ r: 7 }}
                     name="pa_pct"
                   />
                   <Line
                     type="monotone"
                     dataKey="po_pct"
-                    stroke="#f97316"
+                    stroke={BRAND.orange}
                     strokeWidth={2}
-                    dot={{ r: 5, fill: '#f97316' }}
+                    dot={{ r: 5, fill: BRAND.orange }}
                     activeDot={{ r: 7 }}
                     name="po_pct"
                   />
@@ -479,7 +480,7 @@ export function BenchmarkingPage() {
                     <Line
                       type="monotone"
                       dataKey="industry_avg"
-                      stroke="#9ca3af"
+                      stroke={BRAND.mutedText}
                       strokeWidth={2}
                       strokeDasharray="5 5"
                       dot={false}
@@ -508,7 +509,7 @@ export function BenchmarkingPage() {
           <CardContent>
             <div className="space-y-3 text-sm">
               <div className="flex items-center gap-2">
-                <div className="w-4 h-0.5 bg-gray-400 border-dashed border-t-2" />
+                <div className="w-4 h-0.5 bg-colmayor-navy-300 border-dashed border-t-2" />
                 <span className="text-muted-foreground">
                   El promedio de la industria se basa en {industryAverages.totalSample} empresas del sector {selectedSector}
                 </span>

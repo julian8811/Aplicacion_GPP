@@ -1,14 +1,8 @@
 from fastapi import APIRouter, Query
 from typing import Optional, List
-from supabase import create_client
-from app.config import get_settings
+from app.core.supabase import get_db
 
 router = APIRouter(prefix="/benchmarks", tags=["benchmarks"])
-
-
-def get_supabase_client():
-    settings = get_settings()
-    return create_client(settings.supabase_url, settings.supabase_anon_key)
 
 
 @router.get("")
@@ -17,7 +11,7 @@ async def list_benchmarks(
     category: Optional[str] = Query(None, description="Filter by category (PA or PO)")
 ):
     """List industry benchmarks (public, no auth required)"""
-    supabase = get_supabase_client()
+    supabase = get_db()
     
     query = supabase.table("industry_benchmarks").select("*")
     
@@ -35,7 +29,7 @@ async def list_benchmarks(
 @router.get("/{benchmark_id}")
 async def get_benchmark(benchmark_id: str):
     """Get a single benchmark by ID (public)"""
-    supabase = get_supabase_client()
+    supabase = get_db()
     
     response = supabase.table("industry_benchmarks").select("*").eq("id", benchmark_id).execute()
     
@@ -49,7 +43,7 @@ async def get_benchmark(benchmark_id: str):
 @router.get("/sectors/list")
 async def list_sectors():
     """List all available sectors"""
-    supabase = get_supabase_client()
+    supabase = get_db()
     
     response = supabase.table("industry_benchmarks").select("sector").execute()
     

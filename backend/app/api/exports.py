@@ -1,9 +1,8 @@
 from fastapi import APIRouter, HTTPException, Depends
 from fastapi.responses import Response
-from supabase import create_client
-from app.config import get_settings
 from app.recomendaciones import MATRIZ_RECOMENDACIONES
 from app.core.dependencies import get_current_user
+from app.core.supabase import get_db
 from openpyxl import Workbook
 from openpyxl.styles import Font, Alignment, PatternFill, Border, Side
 from openpyxl.utils import get_column_letter
@@ -11,11 +10,6 @@ from datetime import datetime
 import io
 
 router = APIRouter(prefix="/export", tags=["export"])
-
-
-def get_supabase_client():
-    settings = get_settings()
-    return create_client(settings.supabase_url, settings.supabase_anon_key)
 
 
 def _get_score_status(pct: float) -> str:
@@ -203,10 +197,16 @@ def _style_header(ws, row, num_cols):
 @router.get("/excel/{evaluation_id}")
 async def export_evaluation_to_excel(evaluation_id: str, user: dict = Depends(get_current_user)):
     """Generate an Excel file with evaluation results, breakdowns, recommendations, and action plans."""
-    supabase = get_supabase_client()
+    supabase = get_db()
     
-    # Fetch evaluation
-    response = supabase.table("evaluations").select("*").eq("id", evaluation_id).execute()
+    # Fetch evaluation (must belong to the current user)
+    response = (
+        supabase.table("evaluations")
+        .select("*")
+        .eq("id", evaluation_id)
+        .eq("owner_id", user["id"])
+        .execute()
+    )
     if not response.data:
         raise HTTPException(status_code=404, detail="Evaluation not found")
     
@@ -248,8 +248,14 @@ async def export_evaluation_to_excel(evaluation_id: str, user: dict = Depends(ge
                 "priority": rec_priority
             })
     
-    # Fetch action plans
-    action_plans_response = supabase.table("action_plans").select("*").eq("evaluation_id", evaluation_id).execute()
+    # Fetch action plans owned by the current user
+    action_plans_response = (
+        supabase.table("action_plans")
+        .select("*")
+        .eq("evaluation_id", evaluation_id)
+        .eq("owner_id", user["id"])
+        .execute()
+    )
     action_plans = action_plans_response.data
     
     # Create workbook

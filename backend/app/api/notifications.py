@@ -8,6 +8,7 @@ from typing import Optional
 
 from app.config import get_settings
 from app.core.dependencies import get_current_user
+from app.core.supabase import get_db
 from app.email import resend_client
 
 logger = logging.getLogger(__name__)
@@ -109,10 +110,7 @@ async def get_notification_preferences(user: dict = Depends(get_current_user)):
     """
     Get user's notification preferences from profiles table.
     """
-    from supabase import create_client
-
-    settings = get_settings()
-    supabase = create_client(settings.supabase_url, settings.supabase_anon_key)
+    supabase = get_db()
 
     response = supabase.table("profiles").select("notification_preferences").eq("id", user["id"]).execute()
 
@@ -146,10 +144,7 @@ async def update_notification_preferences(
     """
     Update user's notification preferences in profiles table.
     """
-    from supabase import create_client
-
-    settings = get_settings()
-    supabase = create_client(settings.supabase_url, settings.supabase_anon_key)
+    supabase = get_db()
 
     prefs_dict = {
         "action_plan_reminders": preferences.action_plan_reminders,

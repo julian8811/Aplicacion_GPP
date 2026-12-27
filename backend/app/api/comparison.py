@@ -1,15 +1,9 @@
 from fastapi import APIRouter, HTTPException, Depends
-from supabase import create_client
-from app.config import get_settings
 from app.core.dependencies import get_current_user
+from app.core.supabase import get_db
 from typing import Dict, Any
 
 router = APIRouter(prefix="/comparison", tags=["comparison"])
-
-
-def get_supabase_client():
-    settings = get_settings()
-    return create_client(settings.supabase_url, settings.supabase_anon_key)
 
 
 def _compute_breakdown(evals: Dict[str, Dict[str, int]], matriz: Dict) -> Dict[str, float]:
@@ -37,7 +31,7 @@ def _compute_breakdown(evals: Dict[str, Dict[str, int]], matriz: Dict) -> Dict[s
 @router.get("/{eval_a_id}/{eval_b_id}")
 async def compare_evaluations(eval_a_id: str, eval_b_id: str, user: dict = Depends(get_current_user)):
     """Compare two evaluations side by side with delta calculations"""
-    supabase = get_supabase_client()
+    supabase = get_db()
     
     # Fetch both evaluations (must belong to user)
     response_a = supabase.table("evaluations").select("*").eq("id", eval_a_id).eq("owner_id", user["id"]).execute()

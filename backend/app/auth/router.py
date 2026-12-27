@@ -1,7 +1,13 @@
+import logging
+from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, Header
 from typing import Optional
-from supabase import create_client
 from app.config import get_settings
+from app.core.supabase import (
+    get_db,
+    get_supabase_admin_client,
+    get_supabase_client,
+)
 from app.auth.schemas import (
     LoginRequest,
     SignupRequest,
@@ -9,18 +15,48 @@ from app.auth.schemas import (
     UserResponse
 )
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/auth", tags=["auth"])
 
-
-def get_supabase_client():
-    settings = get_settings()
-    return create_client(settings.supabase_url, settings.supabase_anon_key)
+VALID_ROLES = {"owner", "editor", "admin"}
 
 
-def get_supabase_admin_client():
-    """Admin client with service role key for privileged operations"""
-    settings = get_settings()
-    return create_client(settings.supabase_url, settings.supabase_service_key)
+def _resolve_profile_data(user, profile: Optional[dict]) -> tuple:
+    """Resolve role, email, and establishment name from profile with metadata fallback."""
+    profile = profile or {}
+    metadata = getattr(user, "user_metadata", None) or {}
+
+    profile_role = profile.get("role")
+    metadata_role = metadata.get("role")
+    if profile_role in VALID_ROLES:
+        role = profile_role
+    elif metadata_role in VALID_ROLES:
+        role = metadata_role
+    else:
+        role = "editor"
+
+    email = profile.get("email") or user.email or metadata.get("email") or ""
+    if profile.get("establishment_name") is not None:
+        establishment_name = profile.get("establishment_name")
+    else:
+        establishment_name = metadata.get("establishment_name")
+    return role, email, establishment_name
+
+
+def _load_profile(user_id: str) -> Optional[dict]:
+    try:
+        response = (
+            get_db()
+            .table("profiles")
+            .select("role", "email", "establishment_name")
+            .eq("id", user_id)
+            .execute()
+        )
+        if response.data:
+            return response.data[0]
+    except Exception:
+        logger.warning("Failed to load profile for user %s", user_id)
+    return None
 
 
 @router.post("/signup", response_model=AuthResponse)
@@ -30,40 +66,44 @@ async def signup(data: SignupRequest):
     supabase_admin = get_supabase_admin_client()
     settings = get_settings()
 
+    # Only the explicitly configured bootstrap email gets the owner role.
+    bootstrap_owner_email = (settings.bootstrap_owner_email or "").strip().lower()
+    is_bootstrap_owner = (
+        bool(bootstrap_owner_email)
+        and data.email.strip().lower() == bootstrap_owner_email
+    )
+    user_role = "owner" if is_bootstrap_owner else "editor"
+
     # Create user with Supabase Auth
     try:
         auth_response = supabase_admin.auth.admin.create_user({
             "email": data.email,
             "password": data.password,
-            "email_confirm": True
+            "email_confirm": True,
+            "user_metadata": {
+                "role": user_role,
+                "establishment_name": data.establishment_name,
+            },
         })
         user_id = auth_response.user.id
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=f"Error creating user: {str(e)}")
-
-    # Get role from user metadata, default to 'owner' for first signup
-    user_role = "owner"
-    try:
-        supabase_admin = get_supabase_admin_client()
-        # Check if any profiles exist - if not, this is the first user (owner)
-        existing_profiles = supabase_admin.table("profiles").select("id").limit(1).execute()
-        if existing_profiles.data:
-            user_role = "editor"  # Subsequent users default to editor
     except Exception:
-        pass  # Default to editor if check fails
+        logger.exception("Failed to create auth user during signup")
+        raise HTTPException(status_code=400, detail="Could not create user")
 
-    # Create profile
+    # Create or update profile (the auth trigger may already have created it)
     try:
-        profile_data = {
-            "id": user_id,
-            "email": data.email,
-            "establishment_name": data.establishment_name,
-            "role": user_role
-        }
-        supabase_admin.table("profiles").insert(profile_data).execute()
-    except Exception as e:
-        # If profile creation fails, at least return the auth response
-        pass
+        db = get_db()
+        db.table("profiles").upsert(
+            {
+                "id": user_id,
+                "email": data.email,
+                "establishment_name": data.establishment_name,
+                "role": user_role,
+            },
+            on_conflict="id",
+        ).execute()
+    except Exception:
+        logger.exception("Failed to persist profile during signup for user %s", user_id)
 
     # Get session tokens
     session_response = supabase.auth.sign_in_with_password(
@@ -94,33 +134,32 @@ async def login(data: LoginRequest):
         session_response = supabase.auth.sign_in_with_password(
             credentials={"email": data.email, "password": data.password}
         )
-    except Exception as e:
+    except Exception:
         raise HTTPException(status_code=401, detail="Invalid credentials")
 
     if not session_response.session:
         raise HTTPException(status_code=401, detail="Invalid credentials")
 
     user = session_response.user
-    user_metadata = user.user_metadata or {}
+    profile = _load_profile(user.id)
+    role, email, establishment_name = _resolve_profile_data(user, profile)
 
     # Update last_login in profile with proper ISO 8601 timestamp
-    from datetime import datetime, timezone
     try:
-        supabase_admin = get_supabase_admin_client()
-        supabase_admin.table("profiles").update({
+        get_db().table("profiles").update({
             "last_login": datetime.now(timezone.utc).isoformat()
         }).eq("id", user.id).execute()
     except Exception:
-        pass  # Non-critical if this fails
+        logger.warning("Failed to update last_login for user %s", user.id)
 
     return AuthResponse(
         access_token=session_response.session.access_token,
         refresh_token=session_response.session.refresh_token,
         user=UserResponse(
             id=user.id,
-            email=user.email or "",
-            role=user_metadata.get("role", "editor"),
-            establishment_name=user_metadata.get("establishment_name")
+            email=email,
+            role=role,
+            establishment_name=establishment_name
         )
     )
 
@@ -153,13 +192,14 @@ async def get_me(authorization: Optional[str] = Header(None)):
         supabase = get_supabase_client()
         session_response = supabase.auth.set_session(access_token=token, refresh_token="")
         user = session_response.user
-        user_metadata = user.user_metadata or {}
-
-        return UserResponse(
-            id=user.id,
-            email=user.email or "",
-            role=user_metadata.get("role", "editor"),
-            establishment_name=user_metadata.get("establishment_name")
-        )
-    except Exception as e:
+    except Exception:
         raise HTTPException(status_code=401, detail="Invalid or expired token")
+
+    profile = _load_profile(user.id)
+    role, email, establishment_name = _resolve_profile_data(user, profile)
+    return UserResponse(
+        id=user.id,
+        email=email,
+        role=role,
+        establishment_name=establishment_name
+    )

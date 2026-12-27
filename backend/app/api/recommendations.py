@@ -1,15 +1,9 @@
 from fastapi import APIRouter, HTTPException, Depends
-from supabase import create_client
-from app.config import get_settings
 from app.recomendaciones import MATRIZ_RECOMENDACIONES
 from app.core.dependencies import get_current_user
+from app.core.supabase import get_db
 
 router = APIRouter(prefix="/recommendations", tags=["recommendations"])
-
-
-def get_supabase_client():
-    settings = get_settings()
-    return create_client(settings.supabase_url, settings.supabase_anon_key)
 
 
 @router.get("")
@@ -36,7 +30,7 @@ async def get_recommendations(
         return recommendations
 
     # Fetch evaluation to determine which aspects scored low (must belong to user)
-    supabase = get_supabase_client()
+    supabase = get_db()
     response = supabase.table("evaluations").select("*").eq("id", evaluation_id).eq("owner_id", user["id"]).execute()
 
     if not response.data:

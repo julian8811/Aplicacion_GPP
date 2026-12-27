@@ -1,16 +1,10 @@
 from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel
 from typing import Optional, List, Dict, Any
-from supabase import create_client
-from app.config import get_settings
 from app.core.dependencies import get_current_user
+from app.core.supabase import get_db
 
 router = APIRouter(prefix="/templates", tags=["templates"])
-
-
-def get_supabase_client():
-    settings = get_settings()
-    return create_client(settings.supabase_url, settings.supabase_anon_key)
 
 
 class TemplateCreate(BaseModel):
@@ -32,7 +26,7 @@ class TemplateUpdate(BaseModel):
 @router.get("")
 async def list_templates(user: dict = Depends(get_current_user)):
     """List user's templates + public templates"""
-    supabase = get_supabase_client()
+    supabase = get_db()
     
     response = supabase.table("evaluation_templates").select("*").or_(
         f"created_by.eq.{user['id']},is_public.eq.true"
@@ -44,7 +38,7 @@ async def list_templates(user: dict = Depends(get_current_user)):
 @router.post("")
 async def create_template(data: TemplateCreate, user: dict = Depends(get_current_user)):
     """Create a new template"""
-    supabase = get_supabase_client()
+    supabase = get_db()
     
     template_data = {
         "name": data.name,
@@ -62,7 +56,7 @@ async def create_template(data: TemplateCreate, user: dict = Depends(get_current
 @router.get("/{template_id}")
 async def get_template(template_id: str, user: dict = Depends(get_current_user)):
     """Get a single template by ID"""
-    supabase = get_supabase_client()
+    supabase = get_db()
     
     response = supabase.table("evaluation_templates").select("*").eq("id", template_id).execute()
     
@@ -81,7 +75,7 @@ async def get_template(template_id: str, user: dict = Depends(get_current_user))
 @router.put("/{template_id}")
 async def update_template(template_id: str, data: TemplateUpdate, user: dict = Depends(get_current_user)):
     """Update a template (only owner)"""
-    supabase = get_supabase_client()
+    supabase = get_db()
     
     # Check ownership
     response = supabase.table("evaluation_templates").select("*").eq("id", template_id).execute()
@@ -100,7 +94,7 @@ async def update_template(template_id: str, data: TemplateUpdate, user: dict = D
 @router.delete("/{template_id}")
 async def delete_template(template_id: str, user: dict = Depends(get_current_user)):
     """Delete a template (only owner)"""
-    supabase = get_supabase_client()
+    supabase = get_db()
     
     # Check ownership
     response = supabase.table("evaluation_templates").select("*").eq("id", template_id).execute()
@@ -126,7 +120,7 @@ async def create_template_from_evaluation(
     user: dict = Depends(get_current_user)
 ):
     """Create a template from an existing evaluation"""
-    supabase = get_supabase_client()
+    supabase = get_db()
     
     # Fetch evaluation
     response = supabase.table("evaluations").select("evaluaciones_pa", "evaluaciones_po").eq("id", evaluation_id).eq("owner_id", user["id"]).execute()

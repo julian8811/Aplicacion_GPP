@@ -1,33 +1,51 @@
 from fastapi import APIRouter, HTTPException, Depends
 from fastapi.responses import Response
-from supabase import create_client
 from app.config import get_settings
 from app.pdf_generator import crear_pdf_auditoria
 from app.core.dependencies import get_current_user
+from app.core.supabase import get_db
 
 router = APIRouter(prefix="/pdf", tags=["pdf"])
-
-
-def get_supabase_client():
-    settings = get_settings()
-    return create_client(settings.supabase_url, settings.supabase_anon_key)
 
 
 @router.get("/{evaluation_id}")
 async def get_pdf(evaluation_id: str, user: dict = Depends(get_current_user)):
     """Generate and download PDF for an evaluation"""
-    supabase = get_supabase_client()
+    supabase = get_db()
 
-    # Get evaluation
-    response = supabase.table("evaluations").select("*").eq("id", evaluation_id).execute()
+    # Get evaluation (must belong to the current user)
+    response = (
+        supabase.table("evaluations")
+        .select("*")
+        .eq("id", evaluation_id)
+        .eq("owner_id", user["id"])
+        .execute()
+    )
     if not response.data:
         raise HTTPException(status_code=404, detail="Evaluation not found")
 
     evaluation = response.data[0]
 
-    # Get establishment name from config
+    # Get branding from the current user's profile
+    profile = {}
+    try:
+        profile_response = (
+            supabase.table("profiles")
+            .select("establishment_name", "logo_url", "primary_color", "footer_text")
+            .eq("id", user["id"])
+            .execute()
+        )
+        if profile_response.data:
+            profile = profile_response.data[0]
+    except Exception:
+        profile = {}
+
+    # Get establishment name from profile, falling back to app settings
     settings = get_settings()
-    establishment_name = getattr(settings, 'establishment_name', 'Establecimiento GPP')
+    establishment_name = (
+        profile.get("establishment_name")
+        or getattr(settings, "establishment_name", "Establecimiento GPP")
+    )
 
     # Build results dict
     resultados = {
@@ -41,10 +59,16 @@ async def get_pdf(evaluation_id: str, user: dict = Depends(get_current_user)):
     evals_po = evaluation.get("evaluaciones_po", {})
     recommendations = _compute_recommendations(evals_pa, evals_po)
 
-    # Fetch action plans for this evaluation
+    # Fetch action plans for this evaluation (owned by current user)
     action_plans = []
     try:
-        ap_response = supabase.table("action_plans").select("*").eq("evaluation_id", evaluation_id).execute()
+        ap_response = (
+            supabase.table("action_plans")
+            .select("*")
+            .eq("evaluation_id", evaluation_id)
+            .eq("owner_id", user["id"])
+            .execute()
+        )
         if ap_response.data:
             action_plans = ap_response.data
     except Exception:
@@ -66,7 +90,10 @@ async def get_pdf(evaluation_id: str, user: dict = Depends(get_current_user)):
             matriz_pa={},
             matriz_po={},
             recommendations=recommendations,
-            action_plans=action_plans if action_plans else None
+            action_plans=action_plans if action_plans else None,
+            logo_url=profile.get("logo_url"),
+            primary_color=profile.get("primary_color"),
+            footer_text=profile.get("footer_text"),
         )
 
         return Response(

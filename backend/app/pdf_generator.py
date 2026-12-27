@@ -1,7 +1,9 @@
 from fpdf import FPDF
 from datetime import datetime
-import urllib.request
+import base64
 import io
+import urllib.parse
+import urllib.request
 
 
 def crear_pdf_auditoria(nombre_est, fecha, resultados, evals_pa, evals_po,
@@ -381,8 +383,29 @@ def _hex_to_rgb(hex_color: str) -> tuple:
     return tuple(int(hex_color[i:i+2], 16) for i in (0, 2, 4))
 
 
-def _fetch_image_data(url: str) -> bytes:
-    """Fetch image data from URL and return as bytes"""
+def _fetch_image_data(url: str):
+    """
+    Fetch image data from a supported URL and return as BytesIO.
+
+    Supports base64/data URIs and remote http/https URLs only; local file or
+    other schemes are rejected.
+    """
+    if not isinstance(url, str) or not url:
+        return None
+
+    if url.startswith("data:"):
+        try:
+            header, payload = url.split(",", 1)
+            if ";base64" in header:
+                return io.BytesIO(base64.b64decode(payload))
+            return io.BytesIO(urllib.parse.unquote_to_bytes(payload))
+        except Exception:
+            return None
+
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme not in ("http", "https"):
+        return None
+
     try:
         with urllib.request.urlopen(url, timeout=10) as response:
             return io.BytesIO(response.read())

@@ -1,17 +1,11 @@
 from fastapi import APIRouter, HTTPException, Depends
-from supabase import create_client
-from app.config import get_settings
 from app.api.matrices import MATRIZ_PA, MATRIZ_PO
 from app.core.dependencies import get_current_user
+from app.core.supabase import get_db
 from pydantic import BaseModel
 from typing import Optional, List, Dict, Any
 
 router = APIRouter(prefix="/evaluations", tags=["evaluations"])
-
-
-def get_supabase_client():
-    settings = get_settings()
-    return create_client(settings.supabase_url, settings.supabase_anon_key)
 
 
 class EvaluationCreate(BaseModel):
@@ -20,6 +14,7 @@ class EvaluationCreate(BaseModel):
     po_pct: float = 0
     evaluaciones_pa: Dict[str, Dict[str, int]] = {}
     evaluaciones_po: Dict[str, Dict[str, int]] = {}
+    establishment_name: Optional[str] = None
 
 
 class EvaluationUpdate(BaseModel):
@@ -112,21 +107,29 @@ def _compute_priority(pa_pct: float, po_pct: float) -> str:
 @router.get("")
 async def list_evaluations(user: dict = Depends(get_current_user)):
     """List all evaluations for the current user"""
-    supabase = get_supabase_client()
-    response = supabase.table("evaluations").select("*").order("fecha", desc=True).execute()
+    supabase = get_db()
+    response = (
+        supabase.table("evaluations")
+        .select("*")
+        .eq("owner_id", user["id"])
+        .order("fecha", desc=True)
+        .execute()
+    )
     return response.data
 
 
 @router.post("")
 async def create_evaluation(data: EvaluationCreate, user: dict = Depends(get_current_user)):
     """Create a new evaluation"""
-    supabase = get_supabase_client()
+    supabase = get_db()
     evaluation_data = {
         "general_pct": data.general_pct,
         "pa_pct": data.pa_pct,
         "po_pct": data.po_pct,
         "evaluaciones_pa": data.evaluaciones_pa,
         "evaluaciones_po": data.evaluaciones_po,
+        "owner_id": user["id"],
+        "establishment_name": data.establishment_name,
     }
     response = supabase.table("evaluations").insert(evaluation_data).execute()
     return response.data[0] if response.data else None
@@ -135,7 +138,7 @@ async def create_evaluation(data: EvaluationCreate, user: dict = Depends(get_cur
 @router.get("/{evaluation_id}")
 async def get_evaluation(evaluation_id: str, user: dict = Depends(get_current_user)):
     """Get a specific evaluation with enriched breakdown data"""
-    supabase = get_supabase_client()
+    supabase = get_db()
     response = supabase.table("evaluations").select("*").eq("id", evaluation_id).eq("owner_id", user["id"]).execute()
     if not response.data:
         raise HTTPException(status_code=404, detail="Evaluation not found")
@@ -170,7 +173,7 @@ async def get_evaluation(evaluation_id: str, user: dict = Depends(get_current_us
 @router.put("/{evaluation_id}")
 async def update_evaluation(evaluation_id: str, data: EvaluationUpdate, user: dict = Depends(get_current_user)):
     """Update an evaluation"""
-    supabase = get_supabase_client()
+    supabase = get_db()
 
     # Check ownership
     response = supabase.table("evaluations").select("*").eq("id", evaluation_id).eq("owner_id", user["id"]).execute()
@@ -178,19 +181,25 @@ async def update_evaluation(evaluation_id: str, data: EvaluationUpdate, user: di
         raise HTTPException(status_code=404, detail="Evaluation not found")
 
     update_data = {k: v for k, v in data.model_dump().items() if v is not None}
-    response = supabase.table("evaluations").update(update_data).eq("id", evaluation_id).execute()
-    return response.data[0]
+    response = (
+        supabase.table("evaluations")
+        .update(update_data)
+        .eq("id", evaluation_id)
+        .eq("owner_id", user["id"])
+        .execute()
+    )
+    return response.data[0] if response.data else None
 
 
 @router.delete("/{evaluation_id}")
 async def delete_evaluation(evaluation_id: str, user: dict = Depends(get_current_user)):
     """Delete an evaluation"""
-    supabase = get_supabase_client()
+    supabase = get_db()
 
     # Check ownership
     response = supabase.table("evaluations").select("id").eq("id", evaluation_id).eq("owner_id", user["id"]).execute()
     if not response.data:
         raise HTTPException(status_code=404, detail="Evaluation not found")
 
-    supabase.table("evaluations").delete().eq("id", evaluation_id).execute()
+    supabase.table("evaluations").delete().eq("id", evaluation_id).eq("owner_id", user["id"]).execute()
     return {"message": "Deleted successfully"}

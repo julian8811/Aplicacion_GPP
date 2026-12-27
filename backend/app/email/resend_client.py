@@ -200,6 +200,49 @@ class ResendClient:
         """
         return self.send_email(user_email, subject, html)
 
+    def send_schedule_reminder(
+        self, user_email: str, schedule_name: str, due_date: str
+    ) -> dict:
+        """
+        Send an evaluation schedule reminder email.
+
+        Args:
+            user_email: Recipient email
+            schedule_name: Name of the scheduled evaluation
+            due_date: Due date string
+
+        Returns:
+            dict with success status and message_id or error
+        """
+        subject = f"Recordatorio de evaluación programada: {schedule_name}"
+        html = f"""
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <meta charset="utf-8">
+            <style>
+                body {{ font-family: 'Segoe UI', Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; }}
+                .header {{ background: linear-gradient(135deg, #172139 0%, #108181 100%); color: white; padding: 30px; border-radius: 8px 8px 0 0; text-align: center; }}
+                .content {{ background: #f8f9fa; padding: 30px; border-radius: 0 0 8px 8px; }}
+                .footer {{ text-align: center; color: #666; font-size: 12px; margin-top: 20px; }}
+            </style>
+        </head>
+        <body>
+            <div class="header">
+                <h1>Evaluación programada próxima</h1>
+            </div>
+            <div class="content">
+                <p>Tu evaluación <strong>{schedule_name}</strong> está programada para el <strong>{due_date}</strong>.</p>
+                <p>Ingresa a GPP para preparar y completar la evaluación.</p>
+            </div>
+            <div class="footer">
+                Este es un email automático. No respondas a este mensaje.
+            </div>
+        </body>
+        </html>
+        """
+        return self.send_email(user_email, subject, html)
+
     def send_weekly_summary(self, user_email: str, stats: dict) -> dict:
         """
         Send a weekly summary email.

@@ -1,17 +1,11 @@
 from fastapi import APIRouter, HTTPException, Depends, Query
-from supabase import create_client
-from app.config import get_settings
 from app.core.dependencies import get_current_user
+from app.core.supabase import get_db
 from pydantic import BaseModel
 from typing import Optional
 from datetime import datetime, timedelta
 
 router = APIRouter(prefix="/action-plans", tags=["action-plans"])
-
-
-def get_supabase_client():
-    settings = get_settings()
-    return create_client(settings.supabase_url, settings.supabase_anon_key)
 
 
 class ActionPlanCreate(BaseModel):
@@ -44,7 +38,7 @@ async def list_action_plans(
     user: dict = Depends(get_current_user)
 ):
     """List action plans for the current user, optionally filtered"""
-    supabase = get_supabase_client()
+    supabase = get_db()
 
     query = supabase.table("action_plans").select("*").eq("owner_id", user["id"])
 
@@ -87,7 +81,18 @@ async def list_action_plans(
 @router.post("")
 async def create_action_plan(data: ActionPlanCreate, user: dict = Depends(get_current_user)):
     """Create a new action plan"""
-    supabase = get_supabase_client()
+    supabase = get_db()
+
+    if data.evaluation_id:
+        evaluation_response = (
+            supabase.table("evaluations")
+            .select("id")
+            .eq("id", data.evaluation_id)
+            .eq("owner_id", user["id"])
+            .execute()
+        )
+        if not evaluation_response.data:
+            raise HTTPException(status_code=404, detail="Evaluation not found")
 
     plan_data = {
         **{k: v for k, v in data.model_dump().items() if v is not None},
@@ -123,7 +128,7 @@ async def update_action_plan(
     user: dict = Depends(get_current_user)
 ):
     """Update an action plan"""
-    supabase = get_supabase_client()
+    supabase = get_db()
 
     # Check ownership
     response = supabase.table("action_plans").select("*").eq("id", action_plan_id).eq("owner_id", user["id"]).execute()
@@ -131,7 +136,23 @@ async def update_action_plan(
         raise HTTPException(status_code=404, detail="Action plan not found")
 
     update_data = {k: v for k, v in data.model_dump().items() if v is not None}
-    updated = supabase.table("action_plans").update(update_data).eq("id", action_plan_id).execute()
+    if "evaluation_id" in update_data and update_data["evaluation_id"]:
+        evaluation_response = (
+            supabase.table("evaluations")
+            .select("id")
+            .eq("id", update_data["evaluation_id"])
+            .eq("owner_id", user["id"])
+            .execute()
+        )
+        if not evaluation_response.data:
+            raise HTTPException(status_code=404, detail="Evaluation not found")
+    updated = (
+        supabase.table("action_plans")
+        .update(update_data)
+        .eq("id", action_plan_id)
+        .eq("owner_id", user["id"])
+        .execute()
+    )
     updated_plan = updated.data[0] if updated.data else None
 
     # Trigger reminder email if due_date was set or updated
@@ -156,12 +177,12 @@ async def update_action_plan(
 @router.delete("/{action_plan_id}")
 async def delete_action_plan(action_plan_id: str, user: dict = Depends(get_current_user)):
     """Delete an action plan"""
-    supabase = get_supabase_client()
+    supabase = get_db()
 
     # Check ownership
     response = supabase.table("action_plans").select("id").eq("id", action_plan_id).eq("owner_id", user["id"]).execute()
     if not response.data:
         raise HTTPException(status_code=404, detail="Action plan not found")
 
-    supabase.table("action_plans").delete().eq("id", action_plan_id).execute()
+    supabase.table("action_plans").delete().eq("id", action_plan_id).eq("owner_id", user["id"]).execute()
     return {"message": "Deleted successfully"}

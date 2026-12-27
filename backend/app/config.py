@@ -23,6 +23,9 @@ class Settings(BaseSettings):
 
     establishment_name: str = "Establecimiento GPP"
 
+    # Only this email may self-register as "owner" (empty disables bootstrap owner)
+    bootstrap_owner_email: str = ""
+
     class Config:
         env_file = ".env"
         extra = "ignore"

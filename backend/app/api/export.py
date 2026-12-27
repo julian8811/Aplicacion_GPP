@@ -1,8 +1,7 @@
 from fastapi import APIRouter, HTTPException, Depends
 from fastapi.responses import Response
-from supabase import create_client
-from app.config import get_settings
 from app.core.dependencies import get_current_user
+from app.core.supabase import get_db
 from datetime import datetime
 import zipfile
 import io
@@ -11,15 +10,10 @@ import json
 router = APIRouter(prefix="/export", tags=["export"])
 
 
-def get_supabase_client():
-    settings = get_settings()
-    return create_client(settings.supabase_url, settings.supabase_anon_key)
-
-
 @router.get("/backup")
 async def generate_full_backup(user: dict = Depends(get_current_user)):
     """Generate a full ZIP backup of all user data (admin only)"""
-    supabase = get_supabase_client()
+    supabase = get_db()
     
     # Check if user is admin
     profile_response = supabase.table("profiles").select("role").eq("id", user["id"]).execute()

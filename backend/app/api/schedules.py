@@ -1,17 +1,12 @@
 from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel
 from typing import Optional, List
-from supabase import create_client
-from app.config import get_settings
 from app.core.dependencies import get_current_user
+from app.core.supabase import get_db
+from app.email.resend_client import resend_client
 from datetime import datetime, timedelta
 
 router = APIRouter(prefix="/schedules", tags=["schedules"])
-
-
-def get_supabase_client():
-    settings = get_settings()
-    return create_client(settings.supabase_url, settings.supabase_anon_key)
 
 
 class ScheduleCreate(BaseModel):
@@ -46,7 +41,7 @@ def calculate_next_due(current_due: datetime, frequency: str) -> datetime:
 @router.get("")
 async def list_schedules(user: dict = Depends(get_current_user)):
     """List user's schedules"""
-    supabase = get_supabase_client()
+    supabase = get_db()
     
     response = supabase.table("evaluation_schedules").select("*").eq(
         "created_by", user["id"]
@@ -58,7 +53,7 @@ async def list_schedules(user: dict = Depends(get_current_user)):
 @router.post("")
 async def create_schedule(data: ScheduleCreate, user: dict = Depends(get_current_user)):
     """Create a new schedule"""
-    supabase = get_supabase_client()
+    supabase = get_db()
     
     schedule_data = {
         "name": data.name,
@@ -76,7 +71,7 @@ async def create_schedule(data: ScheduleCreate, user: dict = Depends(get_current
 @router.get("/{schedule_id}")
 async def get_schedule(schedule_id: str, user: dict = Depends(get_current_user)):
     """Get a single schedule by ID"""
-    supabase = get_supabase_client()
+    supabase = get_db()
     
     response = supabase.table("evaluation_schedules").select("*").eq("id", schedule_id).execute()
     
@@ -98,7 +93,7 @@ async def update_schedule(
     user: dict = Depends(get_current_user)
 ):
     """Update a schedule (only owner)"""
-    supabase = get_supabase_client()
+    supabase = get_db()
     
     # Check ownership
     response = supabase.table("evaluation_schedules").select("*").eq("id", schedule_id).execute()
@@ -119,7 +114,7 @@ async def update_schedule(
 @router.delete("/{schedule_id}")
 async def delete_schedule(schedule_id: str, user: dict = Depends(get_current_user)):
     """Delete a schedule (only owner)"""
-    supabase = get_supabase_client()
+    supabase = get_db()
     
     # Check ownership
     response = supabase.table("evaluation_schedules").select("*").eq("id", schedule_id).execute()
@@ -139,36 +134,57 @@ async def trigger_schedule_reminder(
     user: dict = Depends(get_current_user)
 ):
     """Manually trigger a schedule reminder"""
-    supabase = get_supabase_client()
-    
+    supabase = get_db()
+
     # Get schedule
     response = supabase.table("evaluation_schedules").select("*").eq("id", schedule_id).execute()
     if not response.data:
         raise HTTPException(status_code=404, detail="Schedule not found")
-    
+
     schedule = response.data[0]
-    
+
     if schedule["created_by"] != user["id"]:
         raise HTTPException(status_code=403, detail="Only owner can trigger schedule")
-    
-    # Trigger the send-email edge function
-    send_email_url = f"{get_settings().supabase_url}/functions/v1/send-email"
-    
+
+    # Email delivery must be configured; never report a success that was not sent.
+    if not getattr(resend_client, "enabled", False):
+        raise HTTPException(
+            status_code=503,
+            detail="Email sending is not configured (RESEND_API_KEY and resend package required)",
+        )
+
     # Get user email
     profile_response = supabase.table("profiles").select("email").eq("id", user["id"]).execute()
-    user_email = profile_response.data[0]["email"] if profile_response.data else None
-    
-    email_result = {"success": True}  # Simplified for MVP
-    
-    if email_result.get("success"):
-        # Calculate and update next_due
-        current_due = datetime.fromisoformat(schedule["next_due"].replace("Z", "+00:00"))
-        new_due = calculate_next_due(current_due, schedule["frequency"])
-        
-        supabase.table("evaluation_schedules").update({
-            "next_due": new_due.isoformat()
-        }).eq("id", schedule_id).execute()
-        
-        return {"message": "Reminder triggered successfully", "next_due": new_due.isoformat()}
-    
-    raise HTTPException(status_code=500, detail="Failed to send reminder")
+    user_email = (
+        profile_response.data[0].get("email")
+        if profile_response.data and profile_response.data[0].get("email")
+        else user.get("email")
+    )
+    if not user_email:
+        raise HTTPException(status_code=503, detail="No recipient email available for schedule reminder")
+
+    due_date = schedule.get("next_due")
+    email_result = resend_client.send_schedule_reminder(
+        user_email, schedule.get("name", "Evaluación programada"), due_date
+    )
+
+    if not email_result.get("success"):
+        raise HTTPException(
+            status_code=502,
+            detail=email_result.get("error") or "Failed to send reminder",
+        )
+
+    # Calculate and update next_due only after a confirmed send
+    raw_due = schedule["next_due"]
+    current_due = (
+        datetime.fromisoformat(raw_due.replace("Z", "+00:00"))
+        if isinstance(raw_due, str)
+        else raw_due
+    )
+    new_due = calculate_next_due(current_due, schedule["frequency"])
+
+    supabase.table("evaluation_schedules").update({
+        "next_due": new_due.isoformat()
+    }).eq("id", schedule_id).eq("created_by", user["id"]).execute()
+
+    return {"message": "Reminder triggered successfully", "next_due": new_due.isoformat()}

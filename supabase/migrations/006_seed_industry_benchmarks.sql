@@ -18,24 +18,29 @@ CREATE TABLE IF NOT EXISTS industry_benchmarks (
 -- Enable RLS
 ALTER TABLE industry_benchmarks ENABLE ROW LEVEL SECURITY;
 
--- RLS policy: public read for all authenticated users
-CREATE POLICY "Anyone can view benchmarks" ON industry_benchmarks
-    FOR SELECT USING (true);
+-- RLS policy: public read for all users
+DROP POLICY IF EXISTS "Anyone can view benchmarks" ON industry_benchmarks;
+DROP POLICY IF EXISTS "benchmarks_select_public" ON industry_benchmarks;
+CREATE POLICY "benchmarks_select_public" ON industry_benchmarks
+    FOR SELECT TO anon, authenticated
+    USING (true);
 
--- Seed data for restaurant/food service sector
+-- Seed data for restaurant/food service sector.
+-- Aspect names mirror backend/app/api/matrices.py (MATRIZ_PA / MATRIZ_PO).
 INSERT INTO industry_benchmarks (sector, category, aspect, avg_score, p25, p75, sample_size, source) VALUES
 -- PA (Administración) aspects
-('restaurant', 'PA', 'DIRECCIÓN', 65.0, 52.0, 78.0, 342, 'GPP Internal Research 2024'),
 ('restaurant', 'PA', 'PLANEACIÓN', 62.0, 48.0, 75.0, 342, 'GPP Internal Research 2024'),
 ('restaurant', 'PA', 'ORGANIZACIÓN', 60.0, 45.0, 74.0, 342, 'GPP Internal Research 2024'),
-('restaurant', 'PA', 'INTEGRACIÓN', 58.0, 43.0, 72.0, 342, 'GPP Internal Research 2024'),
-('restaurant', 'PA', 'DIRECCIÓN', 67.0, 54.0, 80.0, 298, 'GPP Internal Research 2024'),
+('restaurant', 'PA', 'DIRECCIÓN', 67.0, 54.0, 80.0, 342, 'GPP Internal Research 2024'),
 ('restaurant', 'PA', 'CONTROL', 60.0, 46.0, 73.0, 342, 'GPP Internal Research 2024'),
 
 -- PO (Operaciones) aspects
-('restaurant', 'PO', 'LOGÍSTICA', 68.0, 55.0, 81.0, 298, 'GPP Internal Research 2024'),
-('restaurant', 'PO', 'PRODUCCIÓN', 63.0, 50.0, 76.0, 298, 'GPP Internal Research 2024'),
-('restaurant', 'PO', 'EXTERNA', 58.0, 44.0, 72.0, 298, 'GPP Internal Research 2024'),
-('restaurant', 'PO', 'CALIDAD', 65.0, 52.0, 78.0, 298, 'GPP Internal Research 2024'),
-('restaurant', 'PO', 'SERVICIO', 70.0, 58.0, 82.0, 298, 'GPP Internal Research 2024'),
-('restaurant', 'PO', 'COSTOS', 61.0, 47.0, 74.0, 298, 'GPP Internal Research 2024');
+('restaurant', 'PO', 'LOGÍSTICA DE COMPRAS', 68.0, 55.0, 81.0, 298, 'GPP Internal Research 2024'),
+('restaurant', 'PO', 'GESTIÓN DE PRODUCCIÓN', 63.0, 50.0, 76.0, 298, 'GPP Internal Research 2024'),
+('restaurant', 'PO', 'LOGÍSTICA EXTERNA', 58.0, 44.0, 72.0, 298, 'GPP Internal Research 2024')
+ON CONFLICT (sector, category, aspect) DO UPDATE SET
+    avg_score = EXCLUDED.avg_score,
+    p25 = EXCLUDED.p25,
+    p75 = EXCLUDED.p75,
+    sample_size = EXCLUDED.sample_size,
+    source = EXCLUDED.source;

@@ -41,6 +41,25 @@ CREATE TABLE IF NOT EXISTS evaluations (
     updated_at TIMESTAMPTZ DEFAULT now()
 );
 
+-- PROCESSES (process map / process record)
+CREATE TABLE IF NOT EXISTS processes (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    owner_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    description TEXT,
+    category TEXT DEFAULT 'PA' CHECK (category IN ('PA', 'PO')),
+    aspect TEXT,
+    responsible TEXT,
+    inputs TEXT,
+    outputs TEXT,
+    interactions TEXT,
+    criticality TEXT DEFAULT 'media' CHECK (criticality IN ('alta', 'media', 'baja')),
+    created_at TIMESTAMPTZ DEFAULT now(),
+    updated_at TIMESTAMPTZ DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS processes_owner_id_idx ON processes (owner_id);
+
 -- ACTION_PLANS (action plans)
 CREATE TABLE IF NOT EXISTS action_plans (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -55,6 +74,13 @@ CREATE TABLE IF NOT EXISTS action_plans (
     reminder_sent BOOLEAN DEFAULT false,
     status TEXT DEFAULT 'pendiente' CHECK (status IN ('pendiente', 'en_progreso', 'completada')),
     priority TEXT DEFAULT 'media' CHECK (priority IN ('alta', 'media', 'baja')),
+    why TEXT,
+    "where" TEXT,
+    how TEXT,
+    how_much TEXT,
+    progress INTEGER DEFAULT 0 CHECK (progress IS NULL OR (progress >= 0 AND progress <= 100)),
+    evidence_url TEXT,
+    start_date DATE,
     created_at TIMESTAMPTZ DEFAULT now(),
     updated_at TIMESTAMPTZ DEFAULT now()
 );
@@ -139,6 +165,7 @@ CREATE TRIGGER on_auth_user_created
 -- ----------------------------------------------------------------------------
 ALTER TABLE profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE evaluations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE processes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE action_plans ENABLE ROW LEVEL SECURITY;
 ALTER TABLE evaluation_templates ENABLE ROW LEVEL SECURITY;
 ALTER TABLE evaluation_schedules ENABLE ROW LEVEL SECURITY;
@@ -177,6 +204,24 @@ CREATE POLICY "evaluations_update_own" ON evaluations
     WITH CHECK (owner_id = (SELECT auth.uid()));
 DROP POLICY IF EXISTS "evaluations_delete_own" ON evaluations;
 CREATE POLICY "evaluations_delete_own" ON evaluations
+    FOR DELETE TO authenticated
+    USING (owner_id = (SELECT auth.uid()));
+
+DROP POLICY IF EXISTS "processes_select_own" ON processes;
+CREATE POLICY "processes_select_own" ON processes
+    FOR SELECT TO authenticated
+    USING (owner_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS "processes_insert_own" ON processes;
+CREATE POLICY "processes_insert_own" ON processes
+    FOR INSERT TO authenticated
+    WITH CHECK (owner_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS "processes_update_own" ON processes;
+CREATE POLICY "processes_update_own" ON processes
+    FOR UPDATE TO authenticated
+    USING (owner_id = (SELECT auth.uid()))
+    WITH CHECK (owner_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS "processes_delete_own" ON processes;
+CREATE POLICY "processes_delete_own" ON processes
     FOR DELETE TO authenticated
     USING (owner_id = (SELECT auth.uid()));
 

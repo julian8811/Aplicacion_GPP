@@ -2,6 +2,9 @@ from fastapi import APIRouter, HTTPException, Depends
 from fastapi.responses import Response
 from app.config import get_settings
 from app.api.matrices import MATRIZ_PA, MATRIZ_PO
+from app.api.evaluations import _compute_breakdown
+from app.maturity import build_maturity
+from app.standards import build_compliance
 from app.pdf_generator import crear_pdf_auditoria
 from app.core.dependencies import get_current_user
 from app.core.supabase import get_db
@@ -75,6 +78,26 @@ async def get_pdf(evaluation_id: str, user: dict = Depends(get_current_user)):
     except Exception:
         pass
 
+    # Compute breakdowns, maturity and referential ISO compliance
+    pa_breakdown = _compute_breakdown(evals_pa or {}, MATRIZ_PA)
+    po_breakdown = _compute_breakdown(evals_po or {}, MATRIZ_PO)
+    maturity = build_maturity(evaluation.get("general_pct", 0) or 0, pa_breakdown, po_breakdown)
+    standards = build_compliance(pa_breakdown, po_breakdown)
+
+    # Trend against the previous evaluation of the same owner
+    previous = _find_previous_evaluation(supabase, user["id"], evaluation)
+    trend = None
+    if previous is not None:
+        try:
+            current_general = float(evaluation.get("general_pct", 0) or 0)
+            previous_general = float(previous.get("general_pct", 0) or 0)
+            trend = {
+                "previous_general_pct": previous_general,
+                "delta": round(current_general - previous_general, 1),
+            }
+        except (TypeError, ValueError):
+            trend = None
+
     # Parse date from evaluation
     fecha = evaluation.get("fecha", "")
     if isinstance(fecha, str) and "T" in fecha:
@@ -95,6 +118,9 @@ async def get_pdf(evaluation_id: str, user: dict = Depends(get_current_user)):
             logo_url=profile.get("logo_url"),
             primary_color=profile.get("primary_color"),
             footer_text=profile.get("footer_text"),
+            maturity=maturity,
+            standards=standards,
+            trend=trend,
         )
 
         return Response(
@@ -104,6 +130,35 @@ async def get_pdf(evaluation_id: str, user: dict = Depends(get_current_user)):
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"PDF generation failed: {str(e)}")
+
+
+def _find_previous_evaluation(supabase, user_id, current):
+    """Return the closest older evaluation for the same owner, if any."""
+    try:
+        response = (
+            supabase.table("evaluations")
+            .select("*")
+            .eq("owner_id", user_id)
+            .order("fecha", desc=True)
+            .execute()
+        )
+    except Exception:
+        return None
+
+    current_id = current.get("id")
+    current_fecha = current.get("fecha") or ""
+    candidates = []
+    for row in response.data or []:
+        if row.get("id") == current_id:
+            continue
+        row_fecha = row.get("fecha") or ""
+        if current_fecha:
+            if not row_fecha:
+                continue
+            if str(row_fecha) > str(current_fecha):
+                continue
+        candidates.append(row)
+    return candidates[0] if candidates else None
 
 
 def _compute_recommendations(evals_pa, evals_po):

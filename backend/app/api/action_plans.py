@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException, Depends, Query
 from app.core.dependencies import get_current_user
 from app.core.supabase import get_db
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional
 from datetime import datetime, timedelta
 
@@ -64,6 +64,13 @@ class ActionPlanCreate(BaseModel):
     due_date: Optional[str] = None
     status: Optional[str] = "pendiente"
     title: Optional[str] = None
+    why: Optional[str] = None
+    where: Optional[str] = None
+    how: Optional[str] = None
+    how_much: Optional[str] = None
+    progress: Optional[int] = Field(default=None, ge=0, le=100)
+    evidence_url: Optional[str] = None
+    start_date: Optional[str] = None
 
 
 class ActionPlanUpdate(BaseModel):
@@ -75,6 +82,13 @@ class ActionPlanUpdate(BaseModel):
     status: Optional[str] = None
     title: Optional[str] = None
     active: Optional[bool] = None
+    why: Optional[str] = None
+    where: Optional[str] = None
+    how: Optional[str] = None
+    how_much: Optional[str] = None
+    progress: Optional[int] = Field(default=None, ge=0, le=100)
+    evidence_url: Optional[str] = None
+    start_date: Optional[str] = None
 
 
 @router.get("")

@@ -75,9 +75,15 @@ def _compute_breakdown_from_matrix(evals, matriz, display):
     return breakdown
 
 
+def _safe_text(value) -> str:
+    """Return text encodable by the PDF core font (latin-1)."""
+    return str(value if value is not None else "").encode("latin-1", "replace").decode("latin-1")
+
+
 def crear_pdf_auditoria(nombre_est, fecha, resultados, evals_pa, evals_po,
                         matriz_pa=None, matriz_po=None, recommendations=None, action_plans=None,
-                        logo_url=None, primary_color=None, footer_text=None):
+                        logo_url=None, primary_color=None, footer_text=None,
+                        maturity=None, standards=None, trend=None):
     """
     Generate professional PDF audit report for GPP evaluation.
 
@@ -185,6 +191,111 @@ def crear_pdf_auditoria(nombre_est, fecha, resultados, evals_pa, evals_po,
     pdf.set_text_color(0, 0, 0)
     pdf.ln(10)
 
+    # === Executive Summary / Maturity / ISO 9001 (optional) ===
+    if maturity and isinstance(maturity, dict) and maturity.get("overall"):
+        overall = maturity.get("overall") or {}
+        pdf.set_font("Helvetica", "B", 14)
+        pdf.set_fill_color(236, 240, 241)
+        pdf.cell(0, 10, "RESUMEN EJECUTIVO", ln=True, fill=True)
+        pdf.ln(3)
+        pdf.set_font("Helvetica", "B", 11)
+        pdf.cell(
+            0,
+            7,
+            _safe_text(
+                f"Nivel de Madurez: N{overall.get('level', 1)} - {overall.get('label', '')} "
+                f"({float(overall.get('pct', 0) or 0):.1f}%)"
+            ),
+            ln=True,
+        )
+        pdf.set_font("Helvetica", "", 10)
+        if overall.get("description"):
+            pdf.multi_cell(0, 5, _safe_text(overall["description"]))
+        if isinstance(trend, dict) and trend.get("previous_general_pct") is not None:
+            delta = float(trend.get("delta", 0) or 0)
+            sign = "+" if delta >= 0 else ""
+            pdf.cell(
+                0,
+                6,
+                _safe_text(
+                    f"Variacion vs evaluacion anterior: {sign}{delta:.1f} puntos "
+                    f"(anterior: {float(trend.get('previous_general_pct', 0)):.1f}%)"
+                ),
+                ln=True,
+            )
+        pdf.ln(5)
+
+        by_aspect = maturity.get("by_aspect") or {}
+        if by_aspect:
+            pdf.set_font("Helvetica", "B", 14)
+            pdf.cell(0, 10, "MADUREZ POR ASPECTO", ln=True, fill=True)
+            pdf.ln(3)
+            for aspect, info in by_aspect.items():
+                if not isinstance(info, dict):
+                    continue
+                pdf.set_font("Helvetica", "B", 10)
+                pdf.cell(
+                    0,
+                    6,
+                    _safe_text(
+                        f"{aspect}: N{info.get('level', 1)} - {info.get('label', '')} "
+                        f"({float(info.get('pct', 0) or 0):.1f}%)"
+                    ),
+                    ln=True,
+                )
+                pdf.set_font("Helvetica", "", 9)
+                gap = info.get("gap_to_next")
+                gap_text = "N/A" if gap is None else f"{float(gap):.1f}"
+                next_label = info.get("next_label") or "-"
+                pdf.multi_cell(
+                    0,
+                    5,
+                    _safe_text(
+                        f"Brecha para {next_label}: {gap_text} | Accion: {info.get('next_action', '')}"
+                    ),
+                )
+                pdf.ln(1)
+            pdf.ln(4)
+
+    if standards and isinstance(standards, dict) and standards.get("chapters"):
+        pdf.set_font("Helvetica", "B", 14)
+        pdf.set_fill_color(236, 240, 241)
+        pdf.cell(0, 10, "CUMPLIMIENTO ISO 9001 (REFERENCIAL)", ln=True, fill=True)
+        pdf.ln(3)
+        pdf.set_font("Helvetica", "", 10)
+        pdf.cell(
+            0,
+            6,
+            _safe_text(
+                f"{standards.get('framework', 'ISO 9001 (referencial)')} - "
+                f"Cumplimiento global: {float(standards.get('overall_pct', 0) or 0):.1f}%"
+            ),
+            ln=True,
+        )
+        for chapter in standards.get("chapters", []):
+            if not isinstance(chapter, dict):
+                continue
+            pdf.set_font("Helvetica", "B", 10)
+            pdf.cell(
+                0,
+                6,
+                _safe_text(
+                    f"{chapter.get('code', '')}. {chapter.get('title', '')} - "
+                    f"{float(chapter.get('compliance_pct', 0) or 0):.1f}% ({chapter.get('status', '')})"
+                ),
+                ln=True,
+            )
+            aspects_text = ", ".join(
+                f"{item.get('aspect', '')} ({float(item.get('pct', 0) or 0):.1f}%)"
+                for item in chapter.get("aspects", [])
+                if isinstance(item, dict)
+            )
+            if aspects_text:
+                pdf.set_font("Helvetica", "", 9)
+                pdf.multi_cell(0, 5, _safe_text(f"Aspectos: {aspects_text}"))
+            pdf.ln(1)
+        pdf.ln(4)
+
     # === PA Breakdown Section ===
     pdf.set_font("Helvetica", "B", 14)
     pdf.set_fill_color(236, 240, 241)
@@ -278,6 +389,29 @@ def crear_pdf_auditoria(nombre_est, fecha, resultados, evals_pa, evals_po,
                     pdf.cell(0, 5, f"Fecha Limite: {deadline}", ln=True)
                 if status:
                     pdf.cell(0, 5, f"Estado: {status}", ln=True)
+
+                why = _action_plan_field(plan, "why")
+                where = _action_plan_field(plan, "where")
+                how = _action_plan_field(plan, "how")
+                how_much = _action_plan_field(plan, "how_much")
+                evidence = _action_plan_field(plan, "evidence_url", "evidence")
+                start_date = _action_plan_field(plan, "start_date")
+                progress = plan.get("progress")
+
+                if why:
+                    pdf.cell(0, 5, _safe_text(f"Por que: {why}"), ln=True)
+                if where:
+                    pdf.cell(0, 5, _safe_text(f"Donde: {where}"), ln=True)
+                if how:
+                    pdf.cell(0, 5, _safe_text(f"Como: {how}"), ln=True)
+                if how_much:
+                    pdf.cell(0, 5, _safe_text(f"Cuanto: {how_much}"), ln=True)
+                if progress is not None and progress != "":
+                    pdf.cell(0, 5, _safe_text(f"Avance: {progress}%"), ln=True)
+                if evidence:
+                    pdf.cell(0, 5, _safe_text(f"Evidencia: {evidence}"), ln=True)
+                if start_date:
+                    pdf.cell(0, 5, _safe_text(f"Fecha Inicio: {start_date}"), ln=True)
             else:
                 pdf.multi_cell(0, 5, str(plan))
 

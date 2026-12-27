@@ -2,6 +2,8 @@ from fastapi import APIRouter, HTTPException, Depends
 from fastapi.responses import Response
 from app.config import get_settings
 from app.recomendaciones import MATRIZ_RECOMENDACIONES
+from app.maturity import build_maturity
+from app.standards import build_compliance
 from app.core.dependencies import get_current_user
 from app.core.supabase import get_db
 from app.pdf_generator import _fetch_image_data
@@ -256,6 +258,10 @@ async def export_evaluation_to_excel(evaluation_id: str, user: dict = Depends(ge
     
     # Compute priority
     priority = _get_priority_badge(pa_pct, po_pct)
+
+    # Compute maturity and referential ISO 9001 compliance
+    maturity = build_maturity(general_pct, pa_breakdown, po_breakdown)
+    standards = build_compliance(pa_breakdown, po_breakdown)
     
     # Fetch recommendations
     aspect_ratings = _get_aspect_ratings(evals_pa, evals_po)
@@ -462,18 +468,25 @@ async def export_evaluation_to_excel(evaluation_id: str, user: dict = Depends(ge
     # ========== Sheet 6: Planes de Acción ==========
     ws6 = wb.create_sheet("Planes de Acción")
     
-    ws6.merge_cells('A1:E1')
+    ws6.merge_cells('A1:L1')
     header_cell = ws6.cell(row=1, column=1, value="PLANES DE ACCIÓN")
     header_cell.font = Font(bold=True, size=14)
     header_cell.alignment = Alignment(horizontal='center')
     
     # Headers
-    _style_header(ws6, 2, 5, primary_color)
+    _style_header(ws6, 2, 12, primary_color)
     ws6.cell(row=2, column=1, value="Acción")
     ws6.cell(row=2, column=2, value="Estado")
     ws6.cell(row=2, column=3, value="Responsable")
     ws6.cell(row=2, column=4, value="Fecha Límite")
     ws6.cell(row=2, column=5, value="Descripción")
+    ws6.cell(row=2, column=6, value="Por qué")
+    ws6.cell(row=2, column=7, value="Dónde")
+    ws6.cell(row=2, column=8, value="Cómo")
+    ws6.cell(row=2, column=9, value="Cuánto")
+    ws6.cell(row=2, column=10, value="Avance (%)")
+    ws6.cell(row=2, column=11, value="Evidencia")
+    ws6.cell(row=2, column=12, value="Fecha Inicio")
     
     # Data
     row = 3
@@ -484,15 +497,29 @@ async def export_evaluation_to_excel(evaluation_id: str, user: dict = Depends(ge
             responsible = plan.get("responsible") or plan.get("responsable") or ""
             due_date = plan.get("due_date") or plan.get("deadline") or plan.get("fecha_limite") or ""
             description = plan.get("description") or plan.get("element") or plan.get("action") or ""
+            why = plan.get("why") or ""
+            where = plan.get("where") or ""
+            how = plan.get("how") or ""
+            how_much = plan.get("how_much") or ""
+            progress = plan.get("progress")
+            evidence = plan.get("evidence_url") or plan.get("evidence") or ""
+            start_date = plan.get("start_date") or ""
             ws6.cell(row=row, column=1, value=action or element)
             ws6.cell(row=row, column=2, value=plan.get("status", ""))
             ws6.cell(row=row, column=3, value=responsible)
             ws6.cell(row=row, column=4, value=due_date)
             ws6.cell(row=row, column=5, value=description)
+            ws6.cell(row=row, column=6, value=why)
+            ws6.cell(row=row, column=7, value=where)
+            ws6.cell(row=row, column=8, value=how)
+            ws6.cell(row=row, column=9, value=how_much)
+            ws6.cell(row=row, column=10, value=progress if progress is not None else "")
+            ws6.cell(row=row, column=11, value=evidence)
+            ws6.cell(row=row, column=12, value=start_date)
             row += 1
     else:
         ws6.cell(row=3, column=1, value="No hay planes de acción registrados")
-        ws6.merge_cells('A3:E3')
+        ws6.merge_cells('A3:L3')
     
     # Set column widths
     ws6.column_dimensions['A'].width = 30
@@ -500,6 +527,88 @@ async def export_evaluation_to_excel(evaluation_id: str, user: dict = Depends(ge
     ws6.column_dimensions['C'].width = 20
     ws6.column_dimensions['D'].width = 15
     ws6.column_dimensions['E'].width = 50
+    ws6.column_dimensions['F'].width = 30
+    ws6.column_dimensions['G'].width = 20
+    ws6.column_dimensions['H'].width = 25
+    ws6.column_dimensions['I'].width = 15
+    ws6.column_dimensions['J'].width = 12
+    ws6.column_dimensions['K'].width = 30
+    ws6.column_dimensions['L'].width = 15
+
+    # ========== Sheet 7: Madurez ==========
+    ws7 = wb.create_sheet("Madurez")
+
+    ws7.merge_cells('A1:F1')
+    header_cell = ws7.cell(row=1, column=1, value="MADUREZ ORGANIZACIONAL (N1-N5)")
+    header_cell.font = Font(bold=True, size=14)
+    header_cell.alignment = Alignment(horizontal='center')
+
+    _style_header(ws7, 2, 6, primary_color)
+    ws7.cell(row=2, column=1, value="Aspecto")
+    ws7.cell(row=2, column=2, value="Porcentaje")
+    ws7.cell(row=2, column=3, value="Nivel")
+    ws7.cell(row=2, column=4, value="Etiqueta")
+    ws7.cell(row=2, column=5, value="Brecha")
+    ws7.cell(row=2, column=6, value="Próxima Acción")
+
+    row = 3
+    maturity_rows = [("General", maturity["overall"])]
+    maturity_rows.extend(maturity["by_aspect"].items())
+    for aspect, info in maturity_rows:
+        gap = info.get("gap_to_next")
+        ws7.cell(row=row, column=1, value=aspect)
+        ws7.cell(row=row, column=2, value=f"{info['pct']:.1f}%")
+        ws7.cell(row=row, column=3, value=info["code"])
+        ws7.cell(row=row, column=4, value=info["label"])
+        ws7.cell(row=row, column=5, value="" if gap is None else gap)
+        ws7.cell(row=row, column=6, value=info["next_action"])
+        row += 1
+
+    ws7.column_dimensions['A'].width = 30
+    ws7.column_dimensions['B'].width = 14
+    ws7.column_dimensions['C'].width = 10
+    ws7.column_dimensions['D'].width = 16
+    ws7.column_dimensions['E'].width = 10
+    ws7.column_dimensions['F'].width = 70
+
+    # ========== Sheet 8: Cumplimiento ISO ==========
+    ws8 = wb.create_sheet("Cumplimiento ISO")
+
+    ws8.merge_cells('A1:E1')
+    header_cell = ws8.cell(row=1, column=1, value="CUMPLIMIENTO ISO 9001 (REFERENCIAL)")
+    header_cell.font = Font(bold=True, size=14)
+    header_cell.alignment = Alignment(horizontal='center')
+
+    _create_styled_cell(ws8, 2, 1, "Marco", bold=True)
+    ws8.cell(row=2, column=2, value=standards["framework"])
+    _create_styled_cell(ws8, 3, 1, "Cumplimiento global", bold=True)
+    ws8.cell(row=3, column=2, value=f"{standards['overall_pct']:.1f}%")
+
+    _style_header(ws8, 4, 5, primary_color)
+    ws8.cell(row=4, column=1, value="Capítulo")
+    ws8.cell(row=4, column=2, value="Título")
+    ws8.cell(row=4, column=3, value="Cumplimiento")
+    ws8.cell(row=4, column=4, value="Estado")
+    ws8.cell(row=4, column=5, value="Aspectos")
+
+    row = 5
+    for chapter in standards["chapters"]:
+        aspects_text = ", ".join(
+            f"{item['aspect']} ({item['pct']:.1f}%)"
+            for item in chapter["aspects"]
+        )
+        ws8.cell(row=row, column=1, value=chapter["code"])
+        ws8.cell(row=row, column=2, value=chapter["title"])
+        ws8.cell(row=row, column=3, value=f"{chapter['compliance_pct']:.1f}%")
+        ws8.cell(row=row, column=4, value=chapter["status"])
+        ws8.cell(row=row, column=5, value=aspects_text)
+        row += 1
+
+    ws8.column_dimensions['A'].width = 12
+    ws8.column_dimensions['B'].width = 32
+    ws8.column_dimensions['C'].width = 16
+    ws8.column_dimensions['D'].width = 12
+    ws8.column_dimensions['E'].width = 70
     
     # Save to bytes
     output = io.BytesIO()

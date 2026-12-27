@@ -2,6 +2,7 @@ from fastapi import APIRouter, HTTPException, Depends
 from app.api.matrices import MATRIZ_PA, MATRIZ_PO
 from app.core.dependencies import get_current_user
 from app.core.supabase import get_db
+from app.maturity import build_maturity
 from pydantic import BaseModel
 from typing import Optional, List, Dict, Any
 
@@ -174,11 +175,15 @@ async def get_evaluation(evaluation_id: str, user: dict = Depends(get_current_us
     # Compute priority
     priority = _compute_priority(pa_pct, po_pct)
 
+    # Compute maturity level N1-N5 from the real aspect breakdown
+    maturity = build_maturity(evaluation.get("general_pct", 0) or 0, pa_breakdown, po_breakdown)
+
     # Enrich the evaluation response
     evaluation["pa_breakdown"] = pa_breakdown
     evaluation["po_breakdown"] = po_breakdown
     evaluation["questions"] = questions
     evaluation["priority"] = priority
+    evaluation["maturity"] = maturity
 
     return evaluation
 

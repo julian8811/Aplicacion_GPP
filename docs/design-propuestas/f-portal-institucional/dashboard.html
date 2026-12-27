@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Propuesta F · Dashboard · GPP Colegio Mayor</title>
+<link rel="stylesheet" href="../assets/base.css">
+<style>
+  body { background: #F4F6F6; }
+  .utility { height: 34px; background: var(--navy); color: rgba(255,255,255,.7); display: flex; align-items: center; justify-content: space-between; padding: 0 40px; font-size: 10px; letter-spacing: .03em; }
+  .utility strong { color: #fff; font-weight: 600; }
+  .utility .left { display: flex; gap: 16px; align-items: center; }
+  .topbar { height: 80px; background: #fff; border-bottom: 1px solid #E2E7E8; display: flex; align-items: center; justify-content: space-between; padding: 0 40px; }
+  .topbar img { height: 36px; width: auto; }
+  .topnav { display: flex; align-items: center; gap: 22px; font-size: 12px; font-weight: 600; color: var(--muted); height: 100%; }
+  .topnav a { height: 100%; display: inline-flex; align-items: center; border-bottom: 3px solid transparent; }
+  .topnav a:hover { color: var(--navy); }
+  .topnav a.active { color: var(--navy); border-bottom-color: var(--teal); }
+  .topnav .user { margin-left: 6px; display: inline-flex; align-items: center; gap: 8px; font-size: 11px; color: var(--muted); }
+  .avatar { width: 32px; height: 32px; border-radius: 4px; background: var(--navy); color: #fff; display: grid; place-items: center; font-size: 10px; font-weight: 700; }
+  .crumbbar { background: #EEF2F2; border-bottom: 1px solid #E0E6E6; }
+  .crumb-inner { max-width: 1280px; margin: 0 auto; padding: 10px 40px; display: flex; align-items: center; justify-content: space-between; font-size: 10.5px; color: var(--muted); }
+  .crumb-inner strong { color: var(--navy); font-weight: 600; }
+  .content { max-width: 1280px; margin: 0 auto; padding: 24px 40px 32px; display: grid; grid-template-columns: 1fr 306px; gap: 20px; align-items: start; }
+  .banner { background: linear-gradient(120deg, #172139 0%, #1e3150 58%, #195855 130%); color: #fff; padding: 24px 26px; border-radius: 4px; display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap; }
+  .banner span { font-size: 9px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: var(--cyan); }
+  .banner h1 { font-size: 24px; letter-spacing: -.025em; margin: 8px 0 5px; }
+  .banner p { margin: 0; font-size: 11.5px; color: rgba(255,255,255,.68); }
+  .banner-actions { display: flex; gap: 8px; }
+  .btn { height: 38px; padding: 0 14px; border-radius: 4px; font-size: 11.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 7px; background: #fff; color: var(--navy); }
+  .btn.outline { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.3); }
+  .panel { background: #fff; border: 1px solid #D9E0E1; border-radius: 4px; padding: 20px 22px; margin-top: 18px; }
+  .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid #E8ECEC; }
+  .panel-head h2 { font-size: 13px; margin: 0; letter-spacing: .01em; padding-left: 10px; border-left: 3px solid var(--teal); }
+  .panel-head a { font-size: 10.5px; font-weight: 600; color: var(--teal-700); }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .stat { border: 1px solid #E0E6E6; border-radius: 4px; padding: 14px 15px; background: #FAFBFB; }
+  .stat .label { font-size: 9px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+  .stat .value { font-size: 26px; font-weight: 700; letter-spacing: -.03em; margin-top: 6px; line-height: 1; }
+  .stat .hint { font-size: 9.5px; color: var(--muted); margin-top: 5px; }
+  .stat.teal { border-top: 3px solid var(--teal); }
+  .stat.lime { border-top: 3px solid var(--lime); }
+  .stat.cyan { border-top: 3px solid var(--cyan); }
+  .stat.orange { border-top: 3px solid var(--orange); }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 9px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); background: #F1F4F4; padding: 9px 10px; border-bottom: 1px solid #DDE4E4; }
+  td { padding: 12px 10px; border-bottom: 1px solid #EEF1F1; font-size: 11.5px; }
+  td strong { font-weight: 600; }
+  .score { font-weight: 700; }
+  .score.good { color: var(--teal-700); }
+  .score.mid { color: #9A540E; }
+  .score.low { color: var(--error); }
+  .link { color: var(--teal-700); font-weight: 600; font-size: 10.5px; }
+  .aside-card { background: #fff; border: 1px solid #D9E0E1; border-radius: 4px; margin-bottom: 16px; }
+  .aside-card .head { background: var(--navy); color: #fff; padding: 11px 15px; font-size: 11.5px; font-weight: 600; letter-spacing: .01em; border-radius: 3px 3px 0 0; }
+  .aside-card .body { padding: 6px 15px 10px; }
+  .row { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid #F0F3F3; font-size: 11px; }
+  .row:last-child { border-bottom: 0; }
+  .row span { color: var(--muted); }
+  .row strong { font-weight: 600; text-align: right; }
+  .count-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; padding: 12px 0 4px; text-align: center; }
+  .count-row div { border: 1px solid #E8ECEC; border-radius: 4px; padding: 9px 4px; background: #FAFBFB; }
+  .count-row strong { display: block; font-size: 17px; letter-spacing: -.02em; }
+  .count-row span { display: block; font-size: 8.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-top: 3px; }
+  .links { padding: 8px 10px 10px; }
+  .links a { display: flex; align-items: center; justify-content: space-between; padding: 9px 6px; border-bottom: 1px solid #F0F3F3; font-size: 11.5px; color: var(--navy); font-weight: 500; }
+  .links a:last-child { border-bottom: 0; }
+  .links a::after { content: "›"; color: var(--teal); font-size: 14px; }
+  .portal-foot { background: #fff; border-top: 1px solid #E2E7E8; padding: 16px 40px; }
+  .portal-foot-inner { max-width: 1280px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 16px; font-size: 10px; color: var(--muted); flex-wrap: wrap; }
+  .portal-foot strong { color: var(--navy); font-weight: 600; }
+  @media (max-width: 1050px) {
+    .utility { padding: 0 18px; } .utility .left span:not(:first-child) { display: none; }
+    .topbar { padding: 0 18px; height: 70px; } .topnav a:not(.active) { display: none; }
+    .crumb-inner, .content { padding-left: 18px; padding-right: 18px; }
+    .content { grid-template-columns: 1fr; }
+    .stats { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+<div class="utility">
+  <div class="left"><strong>I.U. Colegio Mayor de Antioquia</strong><span>Transparencia</span><span>Atención al ciudadano</span><span>Gestión Por Procesos</span></div>
+  <span>Vigilada por el Ministerio de Educación Nacional</span>
+</div>
+<header class="topbar">
+  <img src="../assets/brand/logo-colmayor-horizontal.png" alt="I.U. Colegio Mayor de Antioquia">
+  <nav class="topnav">
+    <a class="active" href="#">Panel de gestión</a>
+    <a href="#">Evaluaciones</a>
+    <a href="#">Resultados</a>
+    <a href="#">Planes de acción</a>
+    <a href="#">Historial</a>
+    <a href="#">Benchmarking</a>
+    <span class="user"><span>Dirección Calidad</span><span class="avatar">DC</span></span>
+  </nav>
+</header>
+<div class="crumbbar">
+  <div class="crumb-inner">
+    <span>Inicio / <strong>Panel de gestión</strong></span>
+    <span>Restaurante Escuela Colmayor · Noviembre 2026</span>
+  </div>
+</div>
+
+<main class="content">
+  <div>
+    <section class="banner">
+      <div>
+        <span>Panel de gestión</span>
+        <h1>Hola, Dirección de Calidad</h1>
+        <p>Resumen institucional de los procesos evaluados y el avance de los planes de acción.</p>
+      </div>
+      <div class="banner-actions">
+        <button class="btn outline">Exportar reporte</button>
+        <button class="btn">+ Nueva evaluación</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><h2>Indicadores generales</h2><span style="font-size:10px;color:var(--muted)">Corte: 14 nov 2026</span></div>
+      <div class="stats">
+        <div class="stat teal"><div class="label">Evaluaciones</div><div class="value">3</div><div class="hint">Última: 14 nov 2026</div></div>
+        <div class="stat lime"><div class="label">PA promedio</div><div class="value">82%</div><div class="hint">+11.5 pts vs. anterior</div></div>
+        <div class="stat cyan"><div class="label">PO promedio</div><div class="value">75%</div><div class="hint">+12.9 pts vs. anterior</div></div>
+        <div class="stat orange"><div class="label">Índice de salud</div><div class="value">78%</div><div class="hint">Prioridad PA</div></div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><h2>Evaluaciones recientes</h2><a href="#">Ver historial completo →</a></div>
+      <div style="overflow-x:auto">
+        <table>
+          <thead><tr><th>Fecha</th><th>Establecimiento</th><th>PA</th><th>PO</th><th>General</th><th></th></tr></thead>
+          <tbody>
+            <tr><td>14 nov 2026</td><td><strong>Restaurante Escuela Colmayor</strong></td><td>82%</td><td>75%</td><td><span class="score good">78%</span></td><td><a class="link" href="#">Ver detalle</a></td></tr>
+            <tr><td>9 sep 2026</td><td><strong>Restaurante Escuela Colmayor</strong></td><td>71%</td><td>62%</td><td><span class="score mid">66%</span></td><td><a class="link" href="#">Ver detalle</a></td></tr>
+            <tr><td>4 jun 2026</td><td><strong>Restaurante Escuela Colmayor</strong></td><td>61%</td><td>55%</td><td><span class="score low">58%</span></td><td><a class="link" href="#">Ver detalle</a></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><h2>Cobertura por aspecto · PA</h2><a href="#">Ver resultados →</a></div>
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px">
+        <div class="stat"><div class="label">Planeación</div><div class="value" style="font-size:21px">84%</div><div class="hint"><div style="height:5px;background:#E8EEEE;border-radius:99px;margin-top:6px"><div style="width:84%;height:100%;background:var(--navy);border-radius:99px"></div></div></div></div>
+        <div class="stat"><div class="label">Organización</div><div class="value" style="font-size:21px">78%</div><div class="hint"><div style="height:5px;background:#E8EEEE;border-radius:99px;margin-top:6px"><div style="width:78%;height:100%;background:var(--teal);border-radius:99px"></div></div></div></div>
+        <div class="stat"><div class="label">Dirección</div><div class="value" style="font-size:21px">88%</div><div class="hint"><div style="height:5px;background:#E8EEEE;border-radius:99px;margin-top:6px"><div style="width:88%;height:100%;background:var(--cyan);border-radius:99px"></div></div></div></div>
+        <div class="stat"><div class="label">Control</div><div class="value" style="font-size:21px">78%</div><div class="hint"><div style="height:5px;background:#E8EEEE;border-radius:99px;margin-top:6px"><div style="width:78%;height:100%;background:var(--lime);border-radius:99px"></div></div></div></div>
+      </div>
+    </section>
+  </div>
+
+  <aside>
+    <div class="aside-card">
+      <div class="head">Ficha del establecimiento</div>
+      <div class="body">
+        <div class="row"><span>Nombre</span><strong>Restaurante Escuela Colmayor</strong></div>
+        <div class="row"><span>Última evaluación</span><strong>14 nov 2026</strong></div>
+        <div class="row"><span>Prioridad</span><strong>PA</strong></div>
+        <div class="row"><span>Evaluaciones</span><strong>3</strong></div>
+      </div>
+    </div>
+    <div class="aside-card">
+      <div class="head">Planes de acción</div>
+      <div class="body">
+        <div class="count-row">
+          <div><strong style="color:var(--error)">1</strong><span>Vencidos</span></div>
+          <div><strong style="color:#9A540E">1</strong><span>Esta semana</span></div>
+          <div><strong>2</strong><span>Pendientes</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="aside-card">
+      <div class="head">Enlaces rápidos</div>
+      <div class="links">
+        <a href="#">Nueva evaluación</a>
+        <a href="#">Exportar auditoría PDF</a>
+        <a href="#">Comparar evaluaciones</a>
+        <a href="#">Benchmarking sectorial</a>
+      </div>
+    </div>
+  </aside>
+</main>
+<footer class="portal-foot">
+  <div class="portal-foot-inner">
+    <span>© 2026 <strong>I.U. Colegio Mayor de Antioquia</strong></span>
+    <span>Vigilada por el Ministerio de Educación Nacional · GPP · Gestión Por Procesos</span>
+  </div>
+</footer>
+</body>
+</html>

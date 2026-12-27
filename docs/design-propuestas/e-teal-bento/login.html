@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Propuesta E · Login · GPP Colegio Mayor</title>
+<link rel="stylesheet" href="../assets/base.css">
+<style>
+  body { min-height: 100vh; background: #fff; }
+  .shell { min-height: 100vh; display: grid; grid-template-columns: 46% 54%; }
+  .brand { position: relative; overflow: hidden; color: #fff; padding: 46px 52px; display: flex; flex-direction: column; justify-content: space-between; background: radial-gradient(circle at 85% 15%, rgba(0,174,172,.45), transparent 40%), radial-gradient(circle at 10% 95%, rgba(180,196,44,.22), transparent 42%), linear-gradient(152deg, #195855 0%, #108181 58%, #172139 130%); }
+  .brand .ring { position: absolute; border-radius: 50%; border: 1px solid rgba(255,255,255,.16); pointer-events: none; }
+  .brand .r1 { width: 420px; height: 420px; right: -140px; top: -120px; }
+  .brand .r2 { width: 260px; height: 260px; right: 40px; top: 70px; border-color: rgba(0,174,172,.4); }
+  .brand .blob { position: absolute; width: 260px; height: 260px; border-radius: 50%; background: rgba(180,196,44,.16); filter: blur(50px); left: -60px; bottom: 100px; }
+  .brand .escudo { position: absolute; right: -30px; bottom: -40px; width: 300px; opacity: .12; }
+  .brand-top { position: relative; z-index: 1; }
+  .brand-top img { height: 36px; width: auto; }
+  .brand-mid { position: relative; z-index: 1; margin-top: 40px; }
+  .eyebrow { display: inline-flex; align-items: center; gap: 9px; font-size: 10px; font-weight: 700; letter-spacing: .17em; text-transform: uppercase; color: var(--cyan); }
+  .eyebrow i { width: 6px; height: 6px; border-radius: 50%; background: var(--lime); }
+  .brand h1 { font-size: 46px; line-height: 1.04; letter-spacing: -.035em; margin: 20px 0 16px; max-width: 430px; }
+  .brand p { font-size: 14px; line-height: 1.75; color: rgba(255,255,255,.76); margin: 0; max-width: 400px; }
+  .brand-features { margin-top: 34px; display: grid; gap: 12px; }
+  .brand-features div { display: flex; align-items: center; gap: 11px; font-size: 12.5px; font-weight: 500; color: rgba(255,255,255,.9); }
+  .brand-features span { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.16); font-size: 10px; font-weight: 700; }
+  .brand-foot { position: relative; z-index: 1; border-top: 1px solid rgba(255,255,255,.16); padding-top: 16px; font-size: 10px; line-height: 1.7; color: rgba(255,255,255,.62); }
+  .brand-foot strong { display: block; color: rgba(255,255,255,.85); font-weight: 600; }
+  .form-side { display: flex; align-items: center; justify-content: center; padding: 40px 24px; background: #fff; }
+  .form-box { width: min(420px, 100%); }
+  .badge { display: inline-flex; align-items: center; gap: 8px; font-size: 10px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--teal-700); background: var(--teal-50); border: 1px solid var(--teal-100); border-radius: 999px; padding: 7px 12px; }
+  .badge i { width: 5px; height: 5px; border-radius: 50%; background: var(--lime); }
+  h2 { font-size: 30px; letter-spacing: -.03em; margin: 20px 0 8px; }
+  .sub { font-size: 13px; line-height: 1.7; color: var(--muted); margin: 0 0 28px; }
+  .btn { width: 100%; height: 50px; border-radius: 12px; background: var(--teal); color: #fff; font-size: 13px; font-weight: 600; margin-top: 26px; box-shadow: 0 14px 26px -14px rgba(16,129,129,.7); }
+  .btn:hover { background: var(--teal-700); }
+  .divider { display: flex; align-items: center; gap: 12px; margin-top: 22px; color: #8A96A8; font-size: 11px; }
+  .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+  .ghost { width: 100%; height: 48px; border-radius: 12px; background: #fff; border: 1px solid var(--border); color: var(--navy); font-size: 12.5px; font-weight: 600; margin-top: 12px; }
+  .ghost:hover { background: #F7F9F8; }
+  .small { text-align: center; font-size: 12px; color: var(--muted); margin: 24px 0 0; }
+  .small a, .link { color: var(--teal-700); font-weight: 600; }
+  .row { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; font-size: 12px; }
+  .check { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); }
+  .check input { accent-color: var(--teal); width: 15px; height: 15px; }
+  .legal { text-align: center; font-size: 10.5px; color: var(--muted); margin-top: 34px; line-height: 1.6; }
+  @media (max-width: 900px) { .shell { grid-template-columns: 1fr; } .brand { padding: 28px 26px; } .brand-mid { margin-top: 16px; } .brand h1 { font-size: 32px; } .brand-features, .brand p { display: none; } .brand-foot { margin-top: 26px; } }
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="brand">
+    <span class="ring r1"></span><span class="ring r2"></span><span class="blob"></span>
+    <img class="escudo" src="../assets/brand/escudo-colmayor.png" alt="">
+    <div class="brand-top"><img src="../assets/brand/logo-colmayor-blanco.png" alt="I.U. Colegio Mayor de Antioquia"></div>
+    <div>
+      <div class="brand-mid">
+        <span class="eyebrow"><i></i>GPP · Gestión Por Procesos</span>
+        <h1>Decide con datos, mejora con proceso.</h1>
+        <p>Evalúa los procesos administrativos y operativos del Colegio Mayor de Antioquia y convierte los resultados en planes de acción concretos.</p>
+        <div class="brand-features">
+          <div><span>01</span> Matrices PA y PO completas</div>
+          <div><span>02</span> Seguimiento de planes de acción</div>
+          <div><span>03</span> Benchmarking y reportes institucionales</div>
+        </div>
+      </div>
+      <div class="brand-foot" style="margin-top:34px">
+        Vigilada por el Ministerio de Educación Nacional
+        <strong>I.U. Colegio Mayor de Antioquia</strong>
+      </div>
+    </div>
+    <div></div>
+  </aside>
+  <main class="form-side">
+    <div class="form-box">
+      <span class="badge"><i></i>Acceso institucional</span>
+      <h2>Iniciar sesión</h2>
+      <p class="sub">Ingresa con tu cuenta para continuar en el panel de gestión.</p>
+      <label class="field"><span>Correo electrónico</span><input class="input" type="email" placeholder="tu@colmayor.edu.co"></label>
+      <label class="field"><span>Contraseña</span><input class="input" type="password" placeholder="••••••••"></label>
+      <div class="row"><label class="check"><input type="checkbox"> Recordarme</label><a class="link">¿Olvidaste tu contraseña?</a></div>
+      <button class="btn">Iniciar sesión</button>
+      <div class="divider"><span>o</span></div>
+      <button class="ghost">Continuar como invitado</button>
+      <p class="small">¿No tienes cuenta? <a>Regístrate</a></p>
+      <p class="legal">Vigilada por el Ministerio de Educación Nacional · I.U. Colegio Mayor de Antioquia</p>
+    </div>
+  </main>
+</div>
+</body>
+</html>

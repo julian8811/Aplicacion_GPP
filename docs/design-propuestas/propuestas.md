@@ -28,3 +28,23 @@ Galería visual: `index.html`. Capturas: `screens/`.
 - **C**: preferida si el producto se orienta a tableros analíticos y benchmarking.
 
 Todas cumplen el manual; la decisión es de dirección visual, no de marca.
+
+---
+
+## D · Minimalista editorial (mockup navegable)
+- Blanco casi puro, rail lateral de 72px con escudo, cifras grandes separadas por líneas finas y tablas limpias; login tipográfico sin tarjeta con inputs de línea inferior.
+- Fortalezas: máxima claridad, elegancia, menos ruido visual.
+- A considerar: poco despliegue de marca; depende de jerarquía tipográfica.
+- Archivos: `d-minimalista-editorial/login.html`, `d-minimalista-editorial/dashboard.html`.
+
+## E · Teal bento (mockup navegable)
+- Sidebar verde azulado profundo/degradado con logo blanco; dashboard bento con tarjeta hero degradada, gauge circular y KPIs en lima/cian; login split teal con formulario amplio.
+- Fortalezas: identidad viva y contemporánea, jerarquiza el índice de salud.
+- A considerar: más color; el bento exige cuidado responsive.
+- Archivos: `e-teal-bento/login.html`, `e-teal-bento/dashboard.html`.
+
+## F · Portal institucional (mockup navegable)
+- Barra de utilidad, cabecera con navegación horizontal, breadcrumb, banner azul, tablas densas y columna lateral con ficha del establecimiento, planes y enlaces rápidos; login con banner navy y tarjeta superpuesta.
+- Fortalezas: familiar, muy informativa, estructura clara de portal universitario.
+- A considerar: más densa en móvil; menos producto SaaS, más intranet.
+- Archivos: `f-portal-institucional/login.html`, `f-portal-institucional/dashboard.html`.

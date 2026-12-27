@@ -1,6 +1,7 @@
 import axios from 'axios'
 import { useAuthStore } from '@/stores/authStore'
 import { guestAdapter } from './guestApi'
+import { supabase } from './supabase'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000'
 
@@ -52,7 +53,16 @@ api.interceptors.response.use(
         !window.location.pathname.startsWith('/login')
       ) {
         redirectingToLogin = true
-        window.location.assign('/login')
+        // Clear the Supabase local session too so useAuth cannot rehydrate
+        // the expired user after redirecting to /login.
+        supabase.auth
+          .signOut({ scope: 'local' })
+          .catch(() => {})
+          .finally(() => {
+            if (!window.location.pathname.startsWith('/login')) {
+              window.location.assign('/login')
+            }
+          })
       }
     }
 

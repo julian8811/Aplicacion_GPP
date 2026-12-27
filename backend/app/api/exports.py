@@ -480,7 +480,7 @@ async def export_evaluation_to_excel(evaluation_id: str, user: dict = Depends(ge
     if action_plans:
         for plan in action_plans:
             element = plan.get("element") or plan.get("title") or plan.get("titulo") or ""
-            action = plan.get("action") or plan.get("description") or plan.get("descripcion") or ""
+            action = plan.get("action") or plan.get("title") or plan.get("description") or plan.get("descripcion") or ""
             responsible = plan.get("responsible") or plan.get("responsable") or ""
             due_date = plan.get("due_date") or plan.get("deadline") or plan.get("fecha_limite") or ""
             description = plan.get("description") or plan.get("element") or plan.get("action") or ""

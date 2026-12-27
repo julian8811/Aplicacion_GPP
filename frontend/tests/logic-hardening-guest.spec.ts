@@ -1,0 +1,62 @@
+import { test, expect } from '@playwright/test'
+
+const range = (page: any) => page.locator('input[type=range]')
+
+test('S1 guest PA-only wizard live ratings and results', async ({ page }) => {
+  const api: string[] = []
+  page.on('request', (r) => { if (/:8000\b/.test(r.url())) api.push(r.url()) })
+  await page.goto('/evaluate?mode=guest')
+  await page.getByText('Autoevaluacion PA', { exact: true }).click()
+  await page.getByRole('button', { name: 'Comenzar Evaluacion' }).click()
+  await expect(page).toHaveURL(/type=pa_only/)
+  await expect(range(page)).toHaveCount(13)
+  await expect(page.locator('body')).not.toContainText('Proceso Operativo')
+  await range(page).first().focus()
+  await range(page).first().press('ArrowRight')
+  await expect(page.getByText(/Preguntas respondidas:/)).toContainText('1')
+  await page.getByRole('button', { name: /Siguiente/ }).click()
+  await page.getByRole('button', { name: 'Guardar y Ver Resultados' }).click()
+  await expect(page).toHaveURL(/\/results\/eval-/)
+  await expect(page.locator('body')).toContainText('2%')
+  await expect(page.locator('body')).not.toContainText('No se encontró la evaluación')
+  expect(api).toEqual([])
+})
+
+test('S1 guest template flow creates evaluation on submit', async ({ page }) => {
+  await page.goto('/templates?mode=guest')
+  await page.getByRole('button', { name: 'Usar' }).first().click()
+  await expect(page).toHaveURL(/template_id=guest-template-1/)
+  const u = new URL(page.url())
+  expect(u.searchParams.has('id')).toBe(false)
+  await page.getByRole('button', { name: /Siguiente/ }).click()
+  await page.getByRole('button', { name: /Siguiente/ }).click()
+  await page.getByRole('button', { name: 'Guardar y Ver Resultados' }).click()
+  await expect(page).toHaveURL(/\/results\/eval-/)
+  await expect(page.locator('body')).not.toContainText('No se encontró el ID')
+})
+
+test('S2 guest settings preferences persist in memory store', async ({ page }) => {
+  await page.goto('/settings?mode=guest')
+  const sw = page.locator('[role=switch]').first()
+  await expect(sw).toHaveAttribute('aria-checked', 'true')
+  await sw.click()
+  await page.getByRole('button', { name: /Guardar preferencias/ }).click()
+  await page.locator('nav').getByRole('link', { name: 'Dashboard', exact: true }).click()
+  await page.locator('nav').getByRole('link', { name: 'Configuracion', exact: true }).click()
+  await expect(page.locator('[role=switch]').first()).toHaveAttribute('aria-checked', 'false')
+})
+
+test('S4 guest schedule local datetime round-trip', async ({ page }) => {
+  await page.goto('/schedules?mode=guest')
+  await page.getByRole('button', { name: /Nueva Programación/ }).click()
+  await page.locator('input[placeholder="ej. Evaluación trimestral"]').fill('Prueba Local')
+  await page.locator('input[type=datetime-local]').fill('2027-03-15T09:30')
+  await page.getByRole('button', { name: 'Crear' }).click()
+  const card = page.locator('div', { hasText: 'Prueba Local' }).filter({ has: page.getByRole('button', { name: 'Editar' }) }).last()
+  await card.getByRole('button', { name: 'Editar' }).click()
+  await expect(page.locator('input[type=datetime-local]')).toHaveValue('2027-03-15T09:30')
+  await page.locator('input[type=datetime-local]').fill('2027-03-15T16:45')
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click()
+  await card.getByRole('button', { name: 'Editar' }).click()
+  await expect(page.locator('input[type=datetime-local]')).toHaveValue('2027-03-15T16:45')
+})

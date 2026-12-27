@@ -43,12 +43,14 @@ Branch: `feat/logic-functioning-fixes` · Delivery strategy: `ask-on-risk` · Te
 
 ## Tasks
 
-- T1 · S3+S4(backend+edge) · delegated (gentle-ai-worker A) · pending — backend API logic, reports, drafts, notifications, schedules, edge functions, migration 008, pytest coverage. Surfaces: `backend/**`, `supabase/**`.
-- T2 · S1+S2+S4(frontend) · delegated (gentle-ai-worker B) · pending — wizard/evaluation flow, guest demo store, auth/session cache/refresh, dates, results fallback, templates, action plan sort/clear, settings preferences, schedules timezone, benchmarking/compare UI fixes, build. Surfaces: `frontend/**`.
-- T3 · S5 · inline · pending — parent seam review, commits, Playwright functional verification, independent verifier.
+- T1 · S3+S4(backend+edge) · delegated (gentle-ai-worker A) · done — backend API logic, reports, drafts, notifications, comparison, edge functions, migration 008, 43 pytest passing (12 new RED→GREEN).
+- T2 · S1+S2+S4(frontend) · delegated (gentle-ai-worker B) · done — wizard controlled state/type/template create-on-submit, functional guest adapter/store, logout cache+draft cleanup, TOKEN_REFRESHED+401, local dates, /results fallback, action plan/compare/benchmarking/settings/schedules fixes; build green; worker Playwright 12/12 flows.
+- T3 · S5 · inline · done — parent seam review, commits, Playwright functional verification (guest flows no API network, results fallback, action plans, settings, PA-only wizard), SQL 008 smoke, backend image health; independent verifier follows.
 
 ## Log
 
 - L1 (2026-12-27, verbatim user request): "ahora trabaja sobre la lógica del programa y funcionamiento"
 - L2 Evidence: explorer audit (session ses_d4843eac7ffemaPFvxJ9TRnchz) found 27 logic/functioning defects across evaluation flow, auth/guest/session, backend/reports, schedules/edge, benchmarking/compare. Baseline branch `feat/logic-functioning-fixes` from `e0d863b`.
 - L3 Decision: split into disjoint parallel units A backend/supabase and B frontend; parent owns git, feature doc, verification. Guest mode implemented as local in-memory demo store in frontend. Backend remains auth-required. Comparison `delta_pct` nullable nullable contract consumed by frontend.
+
+- L4 Verification evidence: backend `compileall + pytest -q` = 43 passed; frontend `npm run build` ok (4.31s); Docker `gpp-backend:local` rebuilt + `/health` 200; PostgreSQL 16 smoke base schema + migrations 004–008 (008 twice) ok with graceful skip when pg_cron unavailable; parent Playwright smoke on rebuilt `gpp-app-local`: guest dashboard loads with 0 requests to :8000, `/results` without id renders latest, action plans rows/settings switches render, PA-only wizard skips PO and shows 13 PA sliders + guardar step, 0 page errors. Known unverified: Deno edge functions statically reviewed only (Deno unavailable), authenticated Supabase flows not exercised end-to-end (no live credentials), guest binary exports return 501 by design.

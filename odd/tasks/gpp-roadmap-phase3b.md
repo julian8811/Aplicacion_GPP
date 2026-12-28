@@ -46,12 +46,14 @@ Branch: `feat/gpp-roadmap-phase3b` (from Phase 3A HEAD `288f12c`) · Delivery st
 
 ## Tasks
 
-- T1 · S1–S3(backend), migration 012/base schema, tests · delegated (gentle-ai-worker A) · pending — surfaces `backend/**`, `supabase/**`.
-- T2 · S1–S3(frontend) pages/hooks/routes/public page/sidebar/guest parity · delegated (gentle-ai-worker B) · pending — surfaces `frontend/**`.
-- T3 · S4 · inline · pending — parent seam review, commits, Docker rebuild, Playwright verification, independent verifier.
+- T1 · S1–S3(backend), migration 012/base schema, tests · delegated (gentle-ai-worker A) · done — commit `434a0a7`; migration 012 + base schema, sites/links/public endpoints, evaluation site linkage, 20 new tests (142 total green). Route trigger: parallel units in one turn; surfaces `backend/**`, `supabase/**`.
+- T2 · S1–S3(frontend) pages/hooks/routes/public page/sidebar/guest parity · delegated (gentle-ai-worker B) · done — commit `4f81915`; SitesPage, LinksPage, PublicSelfAssessmentPage, NewEvaluation/History site linkage, sidebar/routes, guest parity, build green. Route trigger: parallel units in one turn; surfaces `frontend/**`.
+- T3 · S4 · inline · done — parent seam review, Docker rebuild, Playwright 32/32 green (1440/1920/390 overflow=0, no console errors), independent verifier PASS with 7 regression probes added (`74ff402`; backend 149 tests green).
 
 ## Log
 
 - L1 (2026-12-28, verbatim user request): "sigue"
 - L2 Decision: next roadmap block = sites/units catalog + optional evaluation site linkage + public self-assessment links with anonymous 7-aspect form. Branch `feat/gpp-roadmap-phase3b` from `288f12c`. Remaining Phase 3 items later: advanced permissions/invitations, API/webhooks/MCP, uploads/Storage, real LLM.
 - L3 Contract: exact schemas/endpoints/count/cascade/public scoring/templates in S1–S3; public endpoints never return owner_id/email and enforce active/expiry/regenerate; guest adapter mirrors all.
+- L4 Verification (parent): backend compileall + 142 tests green; frontend build green; Docker local rebuilt; Playwright 32/32 checks passed (sites create/edit/delete, links create/copy URL/regenerate token/delete, public form 42 radios/7 aspects/submit 80% N4 Gestionado, invalid token error, NewEvaluation site selector, History site column, overflow 0 at 1440/1920/390, no console errors).
+- L5 Independent verifier: PASS — migration 012/base schema applied twice on scratch PostgreSQL 16 (sites/public_links + 8 RLS policies + evaluations columns/named FKs, own/foreign RLS, delete cascades/set-null, auth user cascade), ownership/cross-ref/validation/coding/counts/cascade PASS, public endpoints (template aspects, active/expiry/revoked/regenerated 404, strict score validation, exact pcts/rounding/maturity, inserted evaluation fields/no owner leak/no spoofing) PASS, guest/backend parity PASS (aspects byte-equal, 69 rounding cases, scoring/validation/cascades), backend 142 tests + frontend build green. No blockers. Advisories: whitespace trimming guest vs backend direct API; guest accepts some non-string fields backend rejects 422; backend expires_at format relies on DB date; malformed body vs invalid token validation order differs; anonymous endpoint has no rate limiting/length cap on respondent_name. Added 7 verifier probes as `backend/tests/test_roadmap_phase3b_verifier.py` (backend now 149 passed). README updated with Phase 3B modules and migration 012.

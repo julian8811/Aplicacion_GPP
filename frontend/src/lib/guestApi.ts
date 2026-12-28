@@ -22,11 +22,13 @@ import {
   computeRiskComputed,
   computeSupplierComputed,
   type GuestActionPlan,
+  type GuestApiToken,
   type GuestAudit,
   type GuestAuditFinding,
   type GuestDocument,
   type GuestDocumentAcknowledgment,
   type GuestEvaluation,
+  type GuestInvitation,
   type GuestNonconformity,
   type GuestNotificationPreferences,
   type GuestProcess,
@@ -39,6 +41,8 @@ import {
   type GuestSupplier,
   type GuestTemplate,
   type GuestTrainingRecord,
+  type GuestWebhook,
+  type GuestWebhookDelivery,
 } from './guestData'
 import { parseLocalDate, toLocalDateString } from './utils'
 
@@ -174,6 +178,17 @@ const TRAINING_MODALITIES = ['presencial', 'virtual', 'mixta']
 const TRAINING_STATUSES = ['planificado', 'en_curso', 'completado', 'cancelado']
 const SITE_STATUSES = ['activa', 'inactiva']
 const LINK_STATUSES = ['activa', 'revocada']
+const INVITATION_ROLES = ['admin', 'editor', 'viewer']
+const INVITATION_EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+const WEBHOOK_EVENTS = [
+  'evaluation.created',
+  'action_plan.created',
+  'action_plan.updated',
+  'nonconformity.created',
+  'nonconformity.updated',
+  'document.approved',
+]
 
 function hasOwn(body: Record<string, any>, key: string): boolean {
   return Object.prototype.hasOwnProperty.call(body, key)
@@ -544,6 +559,14 @@ function handleNonconformities(
         updated_at: nowIso,
       }
       guestState.nonconformities.unshift(record)
+      dispatchGuestEvent('nonconformity.created', {
+        nonconformity_id: record.id,
+        title: record.title ?? null,
+        status: record.status ?? null,
+        severity: record.severity ?? null,
+        source: record.source ?? null,
+        closed_at: record.closed_at ?? null,
+      })
       return ok(config, clone(record))
     }
   }
@@ -583,6 +606,14 @@ function handleNonconformities(
         }
       }
       current.updated_at = new Date().toISOString()
+      dispatchGuestEvent('nonconformity.updated', {
+        nonconformity_id: current.id,
+        title: current.title ?? null,
+        status: current.status ?? null,
+        severity: current.severity ?? null,
+        source: current.source ?? null,
+        closed_at: current.closed_at ?? null,
+      })
       return ok(config, clone(current))
     }
     if (method === 'delete') {
@@ -867,6 +898,15 @@ function handleDocuments(
         obsoleteOtherVersions(document.owner_id, document.code, document.id, nowIso)
       }
       guestState.documents.unshift(document)
+      if (status === 'vigente') {
+        dispatchGuestEvent('document.approved', {
+          document_id: document.id,
+          code: document.code ?? null,
+          title: document.title ?? null,
+          version: document.version ?? null,
+          status: document.status ?? null,
+        })
+      }
       return ok(config, withDocumentOutput(document))
     }
   }
@@ -979,6 +1019,15 @@ function handleDocuments(
         } else if (document.status === 'borrador' || document.status === 'en_revision') {
           document.approved_at = null
         }
+      }
+      if (hasOwn(body, 'status') && document.status === 'vigente') {
+        dispatchGuestEvent('document.approved', {
+          document_id: document.id,
+          code: document.code ?? null,
+          title: document.title ?? null,
+          version: document.version ?? null,
+          status: document.status ?? null,
+        })
       }
       return ok(config, withDocumentOutput(document))
     }
@@ -1416,6 +1465,396 @@ function handleLinks(
   return null
 }
 
+function isValidIsoDate(value: string): boolean {
+  if (!ISO_DATE_RE.test(value)) return false
+  const parsed = parseLocalDate(value)
+  if (Number.isNaN(parsed.getTime())) return false
+  return toLocalDateString(parsed) === value
+}
+
+function isInvitationExpired(invitation: GuestInvitation): boolean {
+  return Boolean(invitation.expires_at) && (invitation.expires_at as string) < toLocalDateString()
+}
+
+function withInvitationOutput(invitation: GuestInvitation) {
+  return { ...clone(invitation), is_expired: isInvitationExpired(invitation) }
+}
+
+function generateInvitationToken(): string {
+  let token = `inv_${randomHex(32)}`
+  let attempts = 0
+  while (guestState.invitations.some((item) => item.token === token) && attempts < 5) {
+    token = `inv_${randomHex(32)}`
+    attempts += 1
+  }
+  return token
+}
+
+function invitationPublicInfo(invitation: GuestInvitation) {
+  return {
+    email: invitation.email,
+    role: invitation.role,
+    status: invitation.status,
+    expires_at: invitation.expires_at,
+    valid: invitation.status === 'pendiente' && !isInvitationExpired(invitation),
+  }
+}
+
+function handleInvitations(
+  config: InternalAxiosRequestConfig,
+  method: string,
+  segments: string[],
+  body: Record<string, any>
+): Promise<AxiosResponse> | AxiosResponse | null {
+  if (segments.length === 3 && segments[1] === 'token' && method === 'get') {
+    const invitation = guestState.invitations.find((item) => item.token === segments[2])
+    if (!invitation) return fail(config, 404, 'Invitation not found')
+    return ok(config, invitationPublicInfo(invitation))
+  }
+
+  if (
+    segments.length === 4 &&
+    segments[1] === 'token' &&
+    segments[3] === 'accept' &&
+    method === 'post'
+  ) {
+    const invitation = guestState.invitations.find((item) => item.token === segments[2])
+    if (!invitation) return fail(config, 404, 'Invitation not found')
+    if (invitation.status !== 'pendiente' || isInvitationExpired(invitation)) {
+      return fail(config, 422, 'Invitation is not valid')
+    }
+    const currentEmail = (guestState.profile.email || '').trim().toLowerCase()
+    if (currentEmail !== invitation.email.trim().toLowerCase()) {
+      return fail(config, 403, 'Invitation email does not match current user')
+    }
+    invitation.status = 'aceptada'
+    invitation.accepted_at = new Date().toISOString()
+    guestState.profile.role = invitation.role
+    return ok(config, { message: 'Invitation accepted', role: invitation.role })
+  }
+
+  if (segments.length === 1) {
+    if (method === 'get') {
+      const list = [...guestState.invitations]
+        .filter((item) => item.owner_id === GUEST_USER_ID)
+        .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+      return ok(config, list.map(withInvitationOutput))
+    }
+    if (method === 'post') {
+      if (hasOwn(body, 'email') && body.email === null) {
+        return fail(config, 422, 'email cannot be null')
+      }
+      const rawEmail = typeof body.email === 'string' ? body.email.trim().toLowerCase() : ''
+      if (!rawEmail) return fail(config, 422, 'El correo electrónico es obligatorio')
+      if (!INVITATION_EMAIL_RE.test(rawEmail)) {
+        return fail(config, 422, 'El formato del correo electrónico no es válido')
+      }
+      let role: GuestInvitation['role'] = 'editor'
+      if (hasOwn(body, 'role') && body.role !== undefined) {
+        if (body.role === null || !inEnum(body.role, INVITATION_ROLES)) {
+          return fail(config, 422, 'El rol no es válido')
+        }
+        role = body.role as GuestInvitation['role']
+      }
+      let expiresAt: string | null = null
+      if (
+        hasOwn(body, 'expires_at') &&
+        body.expires_at !== undefined &&
+        body.expires_at !== null &&
+        body.expires_at !== ''
+      ) {
+        if (typeof body.expires_at !== 'string' || !isValidIsoDate(body.expires_at.trim())) {
+          return fail(config, 422, 'La fecha de expiración debe tener el formato YYYY-MM-DD')
+        }
+        const normalizedDate = body.expires_at.trim()
+        if (normalizedDate < toLocalDateString()) {
+          return fail(config, 422, 'La fecha de expiración debe ser hoy o posterior')
+        }
+        expiresAt = normalizedDate
+      }
+      const duplicate = guestState.invitations.some(
+        (item) =>
+          item.owner_id === GUEST_USER_ID &&
+          item.status === 'pendiente' &&
+          item.email.trim().toLowerCase() === rawEmail
+      )
+      if (duplicate) return fail(config, 422, 'Pending invitation already exists')
+      const invitation: GuestInvitation = {
+        id: guestId('invitation'),
+        owner_id: GUEST_USER_ID,
+        email: rawEmail,
+        role,
+        token: generateInvitationToken(),
+        status: 'pendiente',
+        expires_at: expiresAt,
+        accepted_at: null,
+        created_at: new Date().toISOString(),
+      }
+      guestState.invitations.unshift(invitation)
+      return ok(config, withInvitationOutput(invitation))
+    }
+  }
+
+  if (segments.length === 2 && method === 'delete') {
+    const id = segments[1]
+    const invitation = guestState.invitations.find(
+      (item) => item.id === id && item.owner_id === GUEST_USER_ID
+    )
+    if (!invitation) return fail(config, 404, 'Invitation not found')
+    if (invitation.status === 'aceptada') return fail(config, 422, 'Invitation already accepted')
+    invitation.status = 'revocada'
+    return ok(config, withInvitationOutput(invitation))
+  }
+
+  return null
+}
+
+function randomHex(length: number): string {
+  if (typeof crypto !== 'undefined' && 'getRandomValues' in crypto) {
+    const bytes = new Uint8Array(Math.ceil(length / 2))
+    crypto.getRandomValues(bytes)
+    return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0'))
+      .join('')
+      .slice(0, length)
+  }
+  return Array.from({ length }, () => Math.floor(Math.random() * 16).toString(16)).join('')
+}
+
+function withApiTokenOutput(token: GuestApiToken) {
+  return { ...clone(token), is_active: token.revoked_at === null }
+}
+
+function handleApiTokens(
+  config: InternalAxiosRequestConfig,
+  method: string,
+  segments: string[],
+  body: Record<string, any>
+): Promise<AxiosResponse> | AxiosResponse | null {
+  if (segments.length === 1) {
+    if (method === 'get') {
+      const list = [...guestState.apiTokens].sort(
+        (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+      )
+      return ok(config, list.map(withApiTokenOutput))
+    }
+    if (method === 'post') {
+      if (hasOwn(body, 'name') && body.name === null) {
+        return fail(config, 422, 'name cannot be null')
+      }
+      const name = requireNonEmptyString(hasOwn(body, 'name') ? body.name : undefined)
+      if (!name) return fail(config, 422, 'El nombre del token es obligatorio')
+      const nowIso = new Date().toISOString()
+      const plaintext = `gpp_guest_${randomHex(24)}`
+      const token: GuestApiToken = {
+        id: guestId('token'),
+        owner_id: GUEST_USER_ID,
+        name,
+        token_prefix: plaintext.slice(0, 12),
+        last_used_at: null,
+        revoked_at: null,
+        created_at: nowIso,
+      }
+      guestState.apiTokens.unshift(token)
+      return ok(config, { ...withApiTokenOutput(token), token: plaintext }, 201)
+    }
+  }
+
+  if (segments.length === 2 && method === 'delete') {
+    const id = segments[1]
+    const token = guestState.apiTokens.find((item) => item.id === id)
+    if (!token) return fail(config, 404, 'Token not found')
+    if (token.revoked_at === null) {
+      token.revoked_at = new Date().toISOString()
+    }
+    return ok(config, withApiTokenOutput(token))
+  }
+  return null
+}
+
+function validateWebhookUrl(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim()
+  if (!trimmed) return null
+  try {
+    const parsed = new URL(trimmed)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
+    if (!parsed.hostname || !parsed.host) return null
+    return trimmed
+  } catch {
+    return null
+  }
+}
+
+function normalizeWebhookEvents(value: unknown): string[] | null {
+  if (!Array.isArray(value) || value.length === 0) return null
+  const seen = new Set<string>()
+  const result: string[] = []
+  for (const item of value) {
+    if (typeof item !== 'string' || !WEBHOOK_EVENTS.includes(item)) return null
+    if (!seen.has(item)) {
+      seen.add(item)
+      result.push(item)
+    }
+  }
+  return result.length > 0 ? result : null
+}
+
+function webhookDeliveriesCount(webhookId: string): number {
+  return guestState.webhookDeliveries.filter((delivery) => delivery.webhook_id === webhookId).length
+}
+
+function withWebhookOutput(webhook: GuestWebhook) {
+  return { ...clone(webhook), deliveries_count: webhookDeliveriesCount(webhook.id) }
+}
+
+function sortedWebhookDeliveries(webhookId: string): GuestWebhookDelivery[] {
+  return guestState.webhookDeliveries
+    .filter((delivery) => delivery.webhook_id === webhookId)
+    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+}
+
+function dispatchGuestEvent(event: string, payload: Record<string, unknown>): void {
+  const nowIso = new Date().toISOString()
+  for (const webhook of guestState.webhooks) {
+    if (!webhook.active) continue
+    if (!Array.isArray(webhook.events) || !webhook.events.includes(event)) continue
+    guestState.webhookDeliveries.unshift({
+      id: guestId('delivery'),
+      owner_id: GUEST_USER_ID,
+      webhook_id: webhook.id,
+      event,
+      payload: clone(payload),
+      status_code: 200,
+      success: true,
+      error: null,
+      created_at: nowIso,
+    })
+  }
+}
+
+function handleWebhooks(
+  config: InternalAxiosRequestConfig,
+  method: string,
+  segments: string[],
+  body: Record<string, any>
+): Promise<AxiosResponse> | AxiosResponse | null {
+  if (segments.length === 1) {
+    if (method === 'get') {
+      const list = [...guestState.webhooks].sort(
+        (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+      )
+      return ok(config, list.map(withWebhookOutput))
+    }
+    if (method === 'post') {
+      if (hasOwn(body, 'name') && body.name === null) {
+        return fail(config, 422, 'name cannot be null')
+      }
+      const name = requireNonEmptyString(hasOwn(body, 'name') ? body.name : undefined)
+      if (!name) return fail(config, 422, 'El nombre del webhook es obligatorio')
+      if (hasOwn(body, 'url') && body.url === null) {
+        return fail(config, 422, 'url cannot be null')
+      }
+      const url = validateWebhookUrl(body.url)
+      if (!url) return fail(config, 422, 'La URL debe ser http o https válida')
+      if (!hasOwn(body, 'events') || body.events === null) {
+        return fail(config, 422, body.events === null ? 'events cannot be null' : 'Debe seleccionar al menos un evento')
+      }
+      const events = normalizeWebhookEvents(body.events)
+      if (!events) return fail(config, 422, 'Los eventos deben ser una lista válida de eventos soportados')
+      let active = true
+      if (hasOwn(body, 'active')) {
+        if (typeof body.active !== 'boolean') return fail(config, 422, 'active debe ser booleano')
+        active = body.active
+      }
+      const nowIso = new Date().toISOString()
+      const webhook: GuestWebhook = {
+        id: guestId('webhook'),
+        owner_id: GUEST_USER_ID,
+        name,
+        url,
+        secret: `whsec_${randomHex(32)}`,
+        events,
+        active,
+        created_at: nowIso,
+        updated_at: nowIso,
+      }
+      guestState.webhooks.unshift(webhook)
+      return ok(config, withWebhookOutput(webhook), 201)
+    }
+  }
+
+  if (segments.length === 3 && segments[2] === 'test' && method === 'post') {
+    const id = segments[1]
+    const webhook = guestState.webhooks.find((item) => item.id === id)
+    if (!webhook) return fail(config, 404, 'Webhook not found')
+    const delivery: GuestWebhookDelivery = {
+      id: guestId('delivery'),
+      owner_id: GUEST_USER_ID,
+      webhook_id: id,
+      event: 'webhook.test',
+      payload: { message: 'Prueba de webhook GPP', webhook_id: id },
+      status_code: 200,
+      success: true,
+      error: null,
+      created_at: new Date().toISOString(),
+    }
+    guestState.webhookDeliveries.unshift(delivery)
+    return ok(config, clone(delivery))
+  }
+
+  if (segments.length === 3 && segments[2] === 'deliveries' && method === 'get') {
+    const id = segments[1]
+    if (!guestState.webhooks.some((item) => item.id === id)) {
+      return fail(config, 404, 'Webhook not found')
+    }
+    return ok(config, clone(sortedWebhookDeliveries(id)))
+  }
+
+  if (segments.length === 2) {
+    const id = segments[1]
+    const index = guestState.webhooks.findIndex((item) => item.id === id)
+    if (index === -1) return fail(config, 404, 'Webhook not found')
+    const current = guestState.webhooks[index]
+    if (method === 'get') return ok(config, withWebhookOutput(current))
+    if (method === 'put' || method === 'patch') {
+      for (const [key, value] of Object.entries(body)) {
+        if (value === null) return fail(config, 422, `${key} cannot be null`)
+      }
+      const updates: Partial<Pick<GuestWebhook, 'name' | 'url' | 'events' | 'active'>> = {}
+      if (hasOwn(body, 'name')) {
+        const name = requireNonEmptyString(body.name)
+        if (!name) return fail(config, 422, 'El nombre del webhook es obligatorio')
+        updates.name = name
+      }
+      if (hasOwn(body, 'url')) {
+        const url = validateWebhookUrl(body.url)
+        if (!url) return fail(config, 422, 'La URL debe ser http o https válida')
+        updates.url = url
+      }
+      if (hasOwn(body, 'events')) {
+        const events = normalizeWebhookEvents(body.events)
+        if (!events) return fail(config, 422, 'Los eventos deben ser una lista válida de eventos soportados')
+        updates.events = events
+      }
+      if (hasOwn(body, 'active')) {
+        if (typeof body.active !== 'boolean') return fail(config, 422, 'active debe ser booleano')
+        updates.active = body.active
+      }
+      Object.assign(current, updates)
+      current.updated_at = new Date().toISOString()
+      return ok(config, withWebhookOutput(current))
+    }
+    if (method === 'delete') {
+      guestState.webhookDeliveries = guestState.webhookDeliveries.filter(
+        (delivery) => delivery.webhook_id !== id
+      )
+      guestState.webhooks.splice(index, 1)
+      return ok(config, { message: 'Deleted successfully' })
+    }
+  }
+  return null
+}
+
 function handlePublicLinks(
   config: InternalAxiosRequestConfig,
   method: string,
@@ -1555,8 +1994,127 @@ function handleDocumentAcknowledgments(
   return ok(config, { message: 'Deleted successfully' })
 }
 
+// ── Roadmap Phase 3C: guest file uploads (S1 parity) ───────────────────────
+
+const UPLOAD_MAX_BYTES = 5 * 1024 * 1024
+const UPLOAD_FOLDER_PATTERN = /^[a-z0-9_-]{1,30}$/
+const UPLOAD_CONTENT_TYPES: Record<string, string> = {
+  pdf: 'application/pdf',
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  webp: 'image/webp',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  xls: 'application/vnd.ms-excel',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  doc: 'application/msword',
+  csv: 'text/csv',
+  txt: 'text/plain',
+}
+
+function uploadUuid(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID().replace(/-/g, '')
+  }
+  const hex = '0123456789abcdef'
+  let out = ''
+  for (let index = 0; index < 32; index += 1) {
+    out += hex[Math.floor(Math.random() * 16)]
+  }
+  return out
+}
+
+function readAsDataUrl(file: Blob, contentType: string): Promise<string | null> {
+  if (typeof FileReader !== 'undefined') {
+    return new Promise((resolve) => {
+      try {
+        const reader = new FileReader()
+        reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null)
+        reader.onerror = () => resolve(null)
+        reader.readAsDataURL(file)
+      } catch {
+        resolve(null)
+      }
+    })
+  }
+  const BufferCtor = (
+    globalThis as {
+      Buffer?: { from: (input: ArrayBuffer) => { toString: (encoding: string) => string } }
+    }
+  ).Buffer
+  if (BufferCtor && typeof file.arrayBuffer === 'function') {
+    return file
+      .arrayBuffer()
+      .then((buffer) => `data:${contentType};base64,${BufferCtor.from(buffer).toString('base64')}`)
+      .catch(() => null)
+  }
+  return Promise.resolve(null)
+}
+
+async function uploadFileUrl(file: Blob, contentType: string): Promise<string> {
+  try {
+    if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+      return URL.createObjectURL(file)
+    }
+  } catch {
+    // Fall through to the data URL fallback.
+  }
+  const dataUrl = await readAsDataUrl(file, contentType)
+  return dataUrl ?? `data:${contentType};base64,`
+}
+
+async function handleUploads(config: InternalAxiosRequestConfig): Promise<AxiosResponse> {
+  const data = config.data as unknown
+  if (typeof FormData === 'undefined' || !(data instanceof FormData)) {
+    return await fail(config, 422, 'File is required')
+  }
+  let folder = 'general'
+  if (data.has('folder')) {
+    const rawFolder = data.get('folder')
+    if (typeof rawFolder !== 'string' || !UPLOAD_FOLDER_PATTERN.test(rawFolder)) {
+      return await fail(config, 422, 'Invalid folder')
+    }
+    folder = rawFolder
+  }
+  const rawFile = data.get('file')
+  if (!rawFile || typeof rawFile === 'string' || typeof (rawFile as Blob).size !== 'number') {
+    return await fail(config, 422, 'File is required')
+  }
+  const file = rawFile as File
+  const rawName = typeof file.name === 'string' ? file.name : ''
+  const baseName = rawName.split(/[\\/]/).pop() || ''
+  const dotIndex = baseName.lastIndexOf('.')
+  const ext = dotIndex >= 0 ? baseName.slice(dotIndex + 1).toLowerCase() : ''
+  const contentType = Object.prototype.hasOwnProperty.call(UPLOAD_CONTENT_TYPES, ext)
+    ? UPLOAD_CONTENT_TYPES[ext]
+    : null
+  if (!contentType) {
+    return await fail(config, 422, 'Unsupported file type')
+  }
+  if (file.size <= 0) {
+    return await fail(config, 422, 'File is empty')
+  }
+  if (file.size > UPLOAD_MAX_BYTES) {
+    return await fail(config, 413, 'File too large')
+  }
+  const url = await uploadFileUrl(file, contentType)
+  return ok(config, {
+    path: `guest/${folder}/${uploadUuid()}.${ext}`,
+    url,
+    bucket: 'guest',
+    filename: baseName || `upload.${ext}`,
+    content_type: contentType,
+    size: file.size,
+  })
+}
+
 export async function guestAdapter(config: InternalAxiosRequestConfig): Promise<AxiosResponse> {
   const { path, method, query, segments, body } = parseRequest(config)
+
+  // File uploads (Roadmap Phase 3C S1)
+  if (method === 'post' && segments.length === 1 && segments[0] === 'uploads') {
+    return handleUploads(config)
+  }
 
   // Matrices
   if (method === 'get' && segments.length === 1 && segments[0] === 'matrices') {
@@ -1607,6 +2165,14 @@ export async function guestAdapter(config: InternalAxiosRequestConfig): Promise<
           updated_at: nowIso,
         }
         guestState.evaluations.unshift(evaluation)
+        dispatchGuestEvent('evaluation.created', {
+          evaluation_id: evaluation.id,
+          general_pct: evaluation.general_pct ?? null,
+          pa_pct: evaluation.pa_pct ?? null,
+          po_pct: evaluation.po_pct ?? null,
+          site_id: evaluation.site_id ?? null,
+          public_link_id: evaluation.public_link_id ?? null,
+        })
         return ok(config, clone(evaluation), 201)
       }
     }
@@ -1716,6 +2282,13 @@ export async function guestAdapter(config: InternalAxiosRequestConfig): Promise<
           updated_at: nowIso,
         }
         guestState.actionPlans.unshift(plan)
+        dispatchGuestEvent('action_plan.created', {
+          action_plan_id: plan.id,
+          evaluation_id: plan.evaluation_id ?? null,
+          status: plan.status ?? null,
+          progress: plan.progress ?? null,
+          title: (plan as unknown as { title?: string }).title || plan.action || '',
+        })
         return ok(config, clone(plan), 201)
       }
     }
@@ -1758,6 +2331,13 @@ export async function guestAdapter(config: InternalAxiosRequestConfig): Promise<
           }
         }
         current.updated_at = new Date().toISOString()
+        dispatchGuestEvent('action_plan.updated', {
+          action_plan_id: current.id,
+          evaluation_id: current.evaluation_id ?? null,
+          status: current.status ?? null,
+          progress: current.progress ?? null,
+          title: (current as unknown as { title?: string }).title || current.action || '',
+        })
         return ok(config, clone(current))
       }
       if (method === 'delete') {
@@ -1969,6 +2549,24 @@ export async function guestAdapter(config: InternalAxiosRequestConfig): Promise<
   // Public self-assessment links (Roadmap Phase 3B S3)
   if (segments[0] === 'links') {
     const handled = handleLinks(config, method, segments, body)
+    if (handled) return handled
+  }
+
+  // Invitations (Roadmap Phase 3E S1)
+  if (segments[0] === 'invitations') {
+    const handled = handleInvitations(config, method, segments, body)
+    if (handled) return handled
+  }
+
+  // Personal API tokens (Roadmap Phase 3D S1)
+  if (segments[0] === 'api-tokens') {
+    const handled = handleApiTokens(config, method, segments, body)
+    if (handled) return handled
+  }
+
+  // Webhooks (Roadmap Phase 3D S2)
+  if (segments[0] === 'webhooks') {
+    const handled = handleWebhooks(config, method, segments, body)
     if (handled) return handled
   }
 

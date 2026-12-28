@@ -447,9 +447,21 @@ export interface TrainingRecord {
 
 export type TrainingInput = Omit<TrainingRecord, 'id' | 'owner_id' | 'created_at' | 'updated_at'>
 
-// Improvement assistant (S3) — deterministic rules, human-review suggestions
+// File uploads (Roadmap Phase 3C S1)
+export interface UploadResponse {
+  path: string
+  url: string
+  bucket: string
+  filename: string
+  content_type: string
+  size: number
+}
+
+// Improvement assistant (S3) — deterministic rules or optional LLM, human-review suggestions
+export type AssistantSource = 'reglas' | 'llm'
+
 export interface AssistantActionPlanDraft {
-  source: 'reglas'
+  source: AssistantSource
   evaluation_id: string
   aspect: string
   current_pct: number
@@ -480,7 +492,7 @@ export interface AssistantSummaryMetrics {
 }
 
 export interface AssistantSummary {
-  source: 'reglas'
+  source: AssistantSource
   evaluation_id: string
   summary: string
   highlights: string[]
@@ -489,7 +501,7 @@ export interface AssistantSummary {
 }
 
 export interface AssistantRootCause {
-  source: 'reglas'
+  source: AssistantSource
   method: '5_porques'
   five_whys: string[]
   root_cause_guess: string
@@ -525,6 +537,104 @@ export type SupplierInput = Omit<
   SupplierRecord,
   'id' | 'owner_id' | 'created_at' | 'updated_at' | 'overall_score' | 'performance_pct'
 >
+
+// Invitations & team roles (Roadmap Phase 3E S1)
+export type InvitationRole = 'admin' | 'editor' | 'viewer'
+export type InvitationStatus = 'pendiente' | 'aceptada' | 'revocada'
+
+export interface Invitation {
+  id: string
+  owner_id?: string
+  email: string
+  role: InvitationRole
+  token: string
+  status: InvitationStatus
+  expires_at?: string | null
+  accepted_at?: string | null
+  created_at?: string
+  is_expired: boolean
+}
+
+export interface InvitationInput {
+  email: string
+  role?: InvitationRole
+  expires_at?: string | null
+}
+
+export interface PublicInvitationInfo {
+  email: string
+  role: InvitationRole
+  status: InvitationStatus
+  expires_at?: string | null
+  valid: boolean
+}
+
+export interface InvitationAcceptResponse {
+  message: string
+  role: InvitationRole
+}
+
+// Personal API tokens (Roadmap Phase 3D S1)
+export interface ApiToken {
+  id: string
+  owner_id?: string
+  name: string
+  token_prefix: string
+  last_used_at?: string | null
+  revoked_at?: string | null
+  created_at?: string
+  is_active: boolean
+}
+
+export interface ApiTokenCreated extends ApiToken {
+  token: string
+}
+
+// Webhooks (Roadmap Phase 3D S2)
+export const SUPPORTED_WEBHOOK_EVENTS = [
+  'evaluation.created',
+  'action_plan.created',
+  'action_plan.updated',
+  'nonconformity.created',
+  'nonconformity.updated',
+  'document.approved',
+] as const
+
+export type WebhookEvent = (typeof SUPPORTED_WEBHOOK_EVENTS)[number]
+
+export interface Webhook {
+  id: string
+  owner_id?: string
+  name: string
+  url: string
+  secret: string
+  events: WebhookEvent[]
+  active: boolean
+  created_at?: string
+  updated_at?: string
+  deliveries_count: number
+}
+
+export interface WebhookInput {
+  name: string
+  url: string
+  events: WebhookEvent[]
+  active?: boolean
+}
+
+export interface WebhookDelivery {
+  id: string
+  owner_id?: string
+  webhook_id: string
+  event: string
+  payload: Record<string, unknown>
+  status_code: number | null
+  success: boolean
+  error: string | null
+  created_at?: string
+}
+
+export type WebhookTestResponse = WebhookDelivery
 
 // API Response types
 export interface ApiError {

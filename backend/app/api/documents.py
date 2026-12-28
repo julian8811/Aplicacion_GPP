@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from app.api._ownership import ensure_owned
 from app.core.dependencies import get_current_user
 from app.core.supabase import get_db
+from app.webhooks import dispatch_event
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 ack_router = APIRouter(tags=["documents"])
@@ -69,6 +70,17 @@ def _obsolete_siblings(supabase, owner_id: str, code: Optional[str], exclude_id:
             supabase.table("documents").update({"status": "obsoleto"}).eq(
                 "id", row["id"]
             ).eq("owner_id", owner_id).execute()
+
+
+def _document_approved_payload(row) -> dict:
+    row = row or {}
+    return {
+        "document_id": row.get("id"),
+        "code": row.get("code"),
+        "title": row.get("title"),
+        "version": row.get("version"),
+        "status": row.get("status"),
+    }
 
 
 class DocumentCreate(BaseModel):
@@ -158,6 +170,15 @@ async def create_document(data: DocumentCreate, user: dict = Depends(get_current
 
     if new_row and payload["status"] == "vigente":
         _obsolete_siblings(supabase, user["id"], new_row.get("code"), new_row.get("id"))
+        try:
+            dispatch_event(
+                supabase,
+                user["id"],
+                "document.approved",
+                _document_approved_payload(new_row),
+            )
+        except Exception:
+            pass
     if new_row:
         new_row = {**new_row, "acknowledgments_count": 0}
     return new_row
@@ -341,6 +362,15 @@ async def update_document(
         _obsolete_siblings(
             supabase, user["id"], updated_row.get("code"), updated_row.get("id")
         )
+        try:
+            dispatch_event(
+                supabase,
+                user["id"],
+                "document.approved",
+                _document_approved_payload(updated_row),
+            )
+        except Exception:
+            pass
     if updated_row:
         return {
             **updated_row,

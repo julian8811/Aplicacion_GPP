@@ -36,8 +36,14 @@ const LoginPage = lazy(() => import('@/pages/auth/LoginPage').then(m => ({ defau
 const SignupPage = lazy(() => import('@/pages/auth/SignupPage').then(m => ({ default: m.SignupPage })))
 const SitesPage = lazy(() => import('@/pages/SitesPage').then(m => ({ default: m.SitesPage })))
 const LinksPage = lazy(() => import('@/pages/LinksPage').then(m => ({ default: m.LinksPage })))
+const ApiTokensPage = lazy(() => import('@/pages/ApiTokensPage').then(m => ({ default: m.ApiTokensPage })))
+const WebhooksPage = lazy(() => import('@/pages/WebhooksPage').then(m => ({ default: m.WebhooksPage })))
 const PublicSelfAssessmentPage = lazy(() =>
   import('@/pages/PublicSelfAssessmentPage').then(m => ({ default: m.PublicSelfAssessmentPage }))
+)
+const InvitationsPage = lazy(() => import('@/pages/InvitationsPage').then(m => ({ default: m.InvitationsPage })))
+const AcceptInvitationPage = lazy(() =>
+  import('@/pages/AcceptInvitationPage').then(m => ({ default: m.AcceptInvitationPage }))
 )
 
 export default function App() {
@@ -51,6 +57,7 @@ export default function App() {
             <Route path="/login" element={<LoginPage />} />
             <Route path="/signup" element={<SignupPage />} />
             <Route path="/self-assessment/:token" element={<PublicSelfAssessmentPage />} />
+            <Route path="/accept-invitation/:token" element={<AcceptInvitationPage />} />
 
             {/* Protected routes wrapped in AppShell */}
             <Route element={<ProtectedRoute><AppShell /></ProtectedRoute>}>
@@ -81,6 +88,9 @@ export default function App() {
               <Route path="compare" element={<ComparisonPage />} />
               <Route path="sites" element={<SitesPage />} />
               <Route path="links" element={<LinksPage />} />
+              <Route path="api-tokens" element={<ApiTokensPage />} />
+              <Route path="webhooks" element={<WebhooksPage />} />
+              <Route path="team" element={<InvitationsPage />} />
               <Route path="settings" element={<SettingsPage />} />
               <Route path="admin/export" element={<ExportPage />} />
             </Route>

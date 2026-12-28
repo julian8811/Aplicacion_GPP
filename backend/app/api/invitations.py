@@ -1,0 +1,248 @@
+import re
+import secrets
+from datetime import date, datetime, timezone
+from typing import Literal, Optional
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field, field_validator
+
+from app.core.dependencies import get_current_user
+from app.core.supabase import get_db
+
+router = APIRouter(prefix="/invitations", tags=["invitations"])
+
+InvitationRole = Literal["admin", "editor", "viewer"]
+InvitationStatus = Literal["pendiente", "aceptada", "revocada"]
+
+EMAIL_REGEX = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+DATE_REGEX = r"^\d{4}-\d{2}-\d{2}$"
+MANAGER_ROLES = ("owner", "admin")
+RECORD_FIELDS = (
+    "id",
+    "owner_id",
+    "email",
+    "role",
+    "token",
+    "status",
+    "expires_at",
+    "accepted_at",
+    "created_at",
+)
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _is_expired(row: dict) -> bool:
+    expires_at = row.get("expires_at")
+    if not expires_at:
+        return False
+    if isinstance(expires_at, datetime):
+        expires_at = expires_at.date()
+    if isinstance(expires_at, date):
+        return expires_at < date.today()
+    return str(expires_at)[:10] < date.today().isoformat()
+
+
+def _serialize_invitation(row: dict) -> dict:
+    record = {field: row.get(field) for field in RECORD_FIELDS}
+    record["is_expired"] = _is_expired(row)
+    return record
+
+
+def _require_manager(user: dict) -> None:
+    if user.get("role") not in MANAGER_ROLES:
+        raise HTTPException(status_code=403, detail="Insufficient permissions")
+
+
+class InvitationCreate(BaseModel):
+    email: str = Field(..., min_length=1)
+    role: InvitationRole = "editor"
+    expires_at: Optional[str] = None
+
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, value):
+        if not isinstance(value, str):
+            raise ValueError("Invalid email")
+        normalized = value.strip().lower()
+        if not re.fullmatch(EMAIL_REGEX, normalized):
+            raise ValueError("Invalid email")
+        return normalized
+
+    @field_validator("expires_at")
+    @classmethod
+    def validate_expires_at(cls, value):
+        if value is None:
+            return None
+        if not isinstance(value, str) or not re.fullmatch(DATE_REGEX, value):
+            raise ValueError("expires_at must be an ISO date (YYYY-MM-DD)")
+        try:
+            parsed = date.fromisoformat(value)
+        except ValueError:
+            raise ValueError("expires_at must be a valid ISO date")
+        if parsed < date.today():
+            raise ValueError("expires_at must be today or later")
+        return value
+
+
+@router.get("")
+async def list_invitations(user: dict = Depends(get_current_user)):
+    """List invitations created by the current manager, newest first."""
+    _require_manager(user)
+    supabase = get_db()
+    response = (
+        supabase.table("invitations")
+        .select("*")
+        .eq("owner_id", user["id"])
+        .order("created_at", desc=True)
+        .execute()
+    )
+    return [_serialize_invitation(row) for row in (response.data or [])]
+
+
+@router.post("")
+async def create_invitation(
+    data: InvitationCreate, user: dict = Depends(get_current_user)
+):
+    """Create an invitation for the current manager's own list."""
+    _require_manager(user)
+    supabase = get_db()
+    existing_response = (
+        supabase.table("invitations")
+        .select("*")
+        .eq("owner_id", user["id"])
+        .eq("status", "pendiente")
+        .execute()
+    )
+    for row in existing_response.data or []:
+        normalized_email = str(row.get("email") or "").strip().lower()
+        if normalized_email == data.email:
+            raise HTTPException(
+                status_code=422, detail="Pending invitation already exists"
+            )
+
+    payload = {
+        "owner_id": user["id"],
+        "email": data.email,
+        "role": data.role,
+        "token": secrets.token_urlsafe(24),
+        "status": "pendiente",
+        "expires_at": data.expires_at,
+        "accepted_at": None,
+        "created_at": _now_iso(),
+    }
+    response = supabase.table("invitations").insert(payload).execute()
+    row = response.data[0] if response.data else payload
+    return _serialize_invitation(row)
+
+
+@router.get("/token/{token}")
+async def get_invitation_by_token(token: str):
+    """Public invitation lookup exposing only non-sensitive fields."""
+    supabase = get_db()
+    response = (
+        supabase.table("invitations").select("*").eq("token", token).execute()
+    )
+    if not response.data:
+        raise HTTPException(status_code=404, detail="Invitation not found")
+    row = response.data[0]
+    return {
+        "email": row.get("email"),
+        "role": row.get("role"),
+        "status": row.get("status"),
+        "expires_at": row.get("expires_at"),
+        "valid": row.get("status") == "pendiente" and not _is_expired(row),
+    }
+
+
+@router.post("/token/{token}/accept")
+async def accept_invitation(token: str, user: dict = Depends(get_current_user)):
+    """Accept an invitation matching the authenticated user's email."""
+    supabase = get_db()
+    response = (
+        supabase.table("invitations").select("*").eq("token", token).execute()
+    )
+    if not response.data:
+        raise HTTPException(status_code=404, detail="Invitation not found")
+    invitation = response.data[0]
+
+    if invitation.get("status") != "pendiente" or _is_expired(invitation):
+        raise HTTPException(status_code=422, detail="Invitation is not valid")
+
+    current_email = str(user.get("email") or "").strip().lower()
+    invitation_email = str(invitation.get("email") or "").strip().lower()
+    if current_email != invitation_email:
+        raise HTTPException(
+            status_code=403,
+            detail="Invitation email does not match current user",
+        )
+
+    role = invitation.get("role")
+    user_id = user.get("id")
+    updated_rows = []
+    try:
+        updated = (
+            supabase.table("profiles")
+            .update({"role": role})
+            .eq("id", user_id)
+            .execute()
+        )
+        updated_rows = updated.data or []
+    except Exception:
+        updated_rows = []
+
+    if not updated_rows:
+        try:
+            supabase.table("profiles").upsert(
+                {
+                    "id": user_id,
+                    "email": user.get("email") or invitation.get("email") or "",
+                    "role": role,
+                },
+                on_conflict="id",
+            ).execute()
+        except Exception:
+            # Profile synchronization is best-effort; the invitation still
+            # records the accepted state below.
+            pass
+
+    supabase.table("invitations").update(
+        {"status": "aceptada", "accepted_at": _now_iso()}
+    ).eq("id", invitation.get("id")).execute()
+
+    return {"message": "Invitation accepted", "role": role}
+
+
+@router.delete("/{invitation_id}")
+async def delete_invitation(invitation_id: str, user: dict = Depends(get_current_user)):
+    """Revoke an owned invitation idempotently; accepted ones cannot be revoked."""
+    _require_manager(user)
+    supabase = get_db()
+    response = (
+        supabase.table("invitations")
+        .select("*")
+        .eq("id", invitation_id)
+        .eq("owner_id", user["id"])
+        .execute()
+    )
+    if not response.data:
+        raise HTTPException(status_code=404, detail="Invitation not found")
+    row = response.data[0]
+    if row.get("status") == "aceptada":
+        raise HTTPException(status_code=422, detail="Invitation already accepted")
+
+    if row.get("status") != "revocada":
+        updated = (
+            supabase.table("invitations")
+            .update({"status": "revocada"})
+            .eq("id", invitation_id)
+            .eq("owner_id", user["id"])
+            .execute()
+        )
+        if updated.data:
+            row = updated.data[0]
+        else:
+            row = {**row, "status": "revocada"}
+    return _serialize_invitation(row)

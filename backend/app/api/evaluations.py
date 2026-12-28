@@ -4,6 +4,7 @@ from app.api.matrices import MATRIZ_PA, MATRIZ_PO
 from app.core.dependencies import get_current_user
 from app.core.supabase import get_db
 from app.maturity import build_maturity
+from app.webhooks import dispatch_event
 from pydantic import BaseModel
 from typing import Optional, List, Dict, Any
 
@@ -152,7 +153,25 @@ async def create_evaluation(data: EvaluationCreate, user: dict = Depends(get_cur
         "site_id": data.site_id,
     }
     response = supabase.table("evaluations").insert(evaluation_data).execute()
-    return response.data[0] if response.data else None
+    new_row = response.data[0] if response.data else None
+    try:
+        row = new_row or {}
+        dispatch_event(
+            supabase,
+            user["id"],
+            "evaluation.created",
+            {
+                "evaluation_id": row.get("id"),
+                "general_pct": row.get("general_pct"),
+                "pa_pct": row.get("pa_pct"),
+                "po_pct": row.get("po_pct"),
+                "site_id": row.get("site_id"),
+                "public_link_id": row.get("public_link_id"),
+            },
+        )
+    except Exception:
+        pass
+    return new_row
 
 
 @router.get("/{evaluation_id}")

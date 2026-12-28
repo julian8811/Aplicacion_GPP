@@ -12,7 +12,8 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      '/api': {
+      // Match the API namespace only; keep SPA routes like /api-tokens local.
+      '^/api(?:/|$)': {
         target: 'http://localhost:8000',
         changeOrigin: true,
       },

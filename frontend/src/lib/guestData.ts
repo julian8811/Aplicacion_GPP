@@ -217,6 +217,52 @@ export interface GuestPublicLink {
   updated_at: string
 }
 
+export interface GuestApiToken {
+  id: string
+  owner_id: string
+  name: string
+  token_prefix: string
+  last_used_at: string | null
+  revoked_at: string | null
+  created_at: string
+}
+
+export interface GuestInvitation {
+  id: string
+  owner_id: string
+  email: string
+  role: 'admin' | 'editor' | 'viewer'
+  token: string
+  status: 'pendiente' | 'aceptada' | 'revocada'
+  expires_at: string | null
+  accepted_at: string | null
+  created_at: string
+}
+
+export interface GuestWebhook {
+  id: string
+  owner_id: string
+  name: string
+  url: string
+  secret: string
+  events: string[]
+  active: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface GuestWebhookDelivery {
+  id: string
+  owner_id: string
+  webhook_id: string
+  event: string
+  payload: Record<string, unknown>
+  status_code: number | null
+  success: boolean
+  error: string | null
+  created_at: string
+}
+
 export interface GuestActionPlan {
   id: string
   evaluation_id: string
@@ -536,6 +582,10 @@ export interface GuestState {
   trainingRecords: GuestTrainingRecord[]
   sites: GuestSite[]
   publicLinks: GuestPublicLink[]
+  invitations: GuestInvitation[]
+  apiTokens: GuestApiToken[]
+  webhooks: GuestWebhook[]
+  webhookDeliveries: GuestWebhookDelivery[]
 }
 
 const RECOMENDACIONES: Record<string, Record<string, string>> = {
@@ -1198,6 +1248,119 @@ function createInitialState(): GuestState {
       expires_at: null,
       created_at: isoAgo(5),
       updated_at: isoAgo(5),
+    },
+  ]
+
+  const invitations: GuestInvitation[] = [
+    {
+      id: 'guest-invitation-1',
+      owner_id: GUEST_USER_ID,
+      email: 'guest@local',
+      role: 'editor',
+      token: 'demo-invitation',
+      status: 'pendiente',
+      expires_at: null,
+      accepted_at: null,
+      created_at: isoAgo(1),
+    },
+    {
+      id: 'guest-invitation-2',
+      owner_id: GUEST_USER_ID,
+      email: 'colaborador@ejemplo.co',
+      role: 'viewer',
+      token: 'inv_guest_revoked',
+      status: 'revocada',
+      expires_at: null,
+      accepted_at: null,
+      created_at: isoAgo(6),
+    },
+    {
+      id: 'guest-invitation-3',
+      owner_id: GUEST_USER_ID,
+      email: 'auditor@ejemplo.co',
+      role: 'admin',
+      token: 'inv_guest_expired',
+      status: 'pendiente',
+      expires_at: toLocalDateString(daysOffset(-5)),
+      accepted_at: null,
+      created_at: isoAgo(12),
+    },
+  ]
+
+  const apiTokens: GuestApiToken[] = [
+    {
+      id: 'guest-token-1',
+      owner_id: GUEST_USER_ID,
+      name: 'Integración CI/CD',
+      token_prefix: 'gpp_9f3a2b7c',
+      last_used_at: isoAgo(1),
+      revoked_at: null,
+      created_at: isoAgo(15),
+    },
+    {
+      id: 'guest-token-2',
+      owner_id: GUEST_USER_ID,
+      name: 'Script de migración',
+      token_prefix: 'gpp_4d8e1a06',
+      last_used_at: isoAgo(20),
+      revoked_at: isoAgo(8),
+      created_at: isoAgo(40),
+    },
+  ]
+
+  const webhooks: GuestWebhook[] = [
+    {
+      id: 'guest-webhook-1',
+      owner_id: GUEST_USER_ID,
+      name: 'ERP de calidad',
+      url: 'https://ejemplo.co/webhooks/gpp',
+      secret: 'whsec_7c1f4a9b2d8e6f0a3b5c7d9e1f2a4b6c',
+      events: ['nonconformity.created', 'action_plan.created', 'document.approved'],
+      active: true,
+      created_at: isoAgo(12),
+      updated_at: isoAgo(12),
+    },
+    {
+      id: 'guest-webhook-2',
+      owner_id: GUEST_USER_ID,
+      name: 'Notificaciones legales',
+      url: 'https://ejemplo.co/webhooks/legal',
+      secret: 'whsec_0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d',
+      events: ['evaluation.created'],
+      active: false,
+      created_at: isoAgo(30),
+      updated_at: isoAgo(30),
+    },
+  ]
+
+  const webhookDeliveries: GuestWebhookDelivery[] = [
+    {
+      id: 'guest-delivery-1',
+      owner_id: GUEST_USER_ID,
+      webhook_id: 'guest-webhook-1',
+      event: 'action_plan.created',
+      payload: {
+        action_plan_id: 'guest-plan-3',
+        evaluation_id: 'guest-eval-2',
+        status: 'en_progreso',
+        progress: 60,
+        title: 'Socializar la matriz DOFA con los líderes de área',
+      },
+      status_code: 200,
+      success: true,
+      error: null,
+      created_at: isoAgo(2),
+    },
+    {
+      id: 'guest-delivery-2',
+      owner_id: GUEST_USER_ID,
+      webhook_id: 'guest-webhook-1',
+      event: 'webhook.test',
+      payload: { message: 'Prueba de webhook GPP', webhook_id: 'guest-webhook-1' },
+      status_code: 200,
+      success: true,
+      error: null,
+      created_at: isoAgo(6),
     },
   ]
 
@@ -2022,6 +2185,10 @@ function createInitialState(): GuestState {
     trainingRecords,
     sites,
     publicLinks,
+    invitations,
+    apiTokens,
+    webhooks,
+    webhookDeliveries,
   }
 }
 

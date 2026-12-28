@@ -1,14 +1,13 @@
 import secrets
 from datetime import datetime, timezone
 from typing import List, Optional
-from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.core.dependencies import get_current_user
 from app.core.supabase import get_db
-from app.webhooks import SUPPORTED_EVENTS, deliver_webhook
+from app.webhooks import SUPPORTED_EVENTS, deliver_webhook, validate_webhook_url
 
 router = APIRouter(prefix="/webhooks", tags=["webhooks"])
 
@@ -18,18 +17,19 @@ def _now_iso() -> str:
 
 
 def _validate_name(value):
-    if value is not None and (not value or not value.strip()):
+    if value is None:
+        return value
+    if not value or not value.strip():
         raise ValueError("name cannot be blank")
+    if len(value) > 200:
+        raise ValueError("name is too long")
     return value
 
 
 def _validate_url(value):
     if value is None:
         return value
-    parsed = urlparse(value)
-    if parsed.scheme not in ("http", "https") or not parsed.netloc:
-        raise ValueError("url must be an http or https URL with a host")
-    return value
+    return validate_webhook_url(value)
 
 
 def _normalize_events(value):
@@ -47,7 +47,7 @@ def _normalize_events(value):
 
 
 class WebhookCreate(BaseModel):
-    name: str = Field(..., min_length=1)
+    name: str = Field(..., min_length=1, max_length=200)
     url: str
     events: List[str]
     active: Optional[bool] = True
@@ -69,7 +69,7 @@ class WebhookCreate(BaseModel):
 
 
 class WebhookUpdate(BaseModel):
-    name: Optional[str] = Field(default=None, min_length=1)
+    name: Optional[str] = Field(default=None, min_length=1, max_length=200)
     url: Optional[str] = None
     events: Optional[List[str]] = None
     active: Optional[bool] = None

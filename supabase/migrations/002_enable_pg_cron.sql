@@ -1,7 +1,17 @@
 -- Enable pg_cron extension
 -- This requires Supabase Pro plan or pg_cron add-on
 
-CREATE EXTENSION IF NOT EXISTS pg_cron;
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM pg_available_extensions WHERE name = 'pg_cron'
+    ) THEN
+        CREATE EXTENSION IF NOT EXISTS pg_cron;
+    ELSE
+        RAISE NOTICE 'pg_cron is not available; skipping extension creation';
+    END IF;
+END
+$$;
 
 -- Schedule: Daily at 09:00 UTC check for due notifications
 -- The check-due-notifications edge function handles the actual logic

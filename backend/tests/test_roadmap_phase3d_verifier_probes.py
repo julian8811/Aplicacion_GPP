@@ -239,8 +239,19 @@ def test_probe_webhook_validation_boundaries(api_client, fake_db):
     for url in ("http://", "https:///p", "//example.com/h", "ftp://example.com", "mailto:a@b.c", "", "notaurl"):
         r = api_client.post("/api/webhooks", json={**good, "url": url})
         assert r.status_code == 422, url
-    # uppercase scheme accepted by urllib.parse
-    r = api_client.post("/api/webhooks", json={**good, "url": "HTTP://EXAMPLE.COM/h", "active": False, "secret": "evil"})
+    # Plain HTTP and private/internal destinations are rejected (SSRF hardening).
+    for url in (
+        "HTTP://EXAMPLE.COM/h",
+        "https://localhost/h",
+        "https://127.0.0.1/h",
+        "https://10.0.0.8/h",
+        "https://169.254.169.254/latest",
+        "https://metadata.google.internal/h",
+        "https://user:pass@example.com/h",
+    ):
+        assert api_client.post("/api/webhooks", json={**good, "url": url}).status_code == 422, url
+    # HTTPS uppercase scheme/host accepted and normalized by validator
+    r = api_client.post("/api/webhooks", json={**good, "url": "HTTPS://EXAMPLE.COM/h", "active": False, "secret": "evil"})
     assert r.status_code == 200
     body = r.json()
     assert body["active"] is False

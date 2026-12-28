@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query'
 import api from '@/lib/api'
-import type { UploadResponse } from '@/types'
+import type { SignedUrlResponse, UploadResponse } from '@/types'
 
 export interface UploadInput {
   file: File
@@ -19,6 +19,16 @@ export function useUpload() {
         headers: { 'Content-Type': 'multipart/form-data' },
       })
       return response.data as UploadResponse
+    },
+  })
+}
+
+/** Request a fresh short-lived signed URL for an owned private upload path. */
+export function useSignedFileUrl() {
+  return useMutation({
+    mutationFn: async (path: string) => {
+      const response = await api.get('/uploads/signed-url', { params: { path } })
+      return response.data as SignedUrlResponse
     },
   })
 }

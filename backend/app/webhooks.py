@@ -1,11 +1,13 @@
 """Webhook delivery helpers and domain event dispatch."""
 import hashlib
 import hmac
+import ipaddress
 import json
 import urllib.error
 import urllib.request
 import uuid
 from datetime import datetime, timezone
+from urllib.parse import urlparse
 
 SUPPORTED_EVENTS = [
     "evaluation.created",
@@ -17,6 +19,61 @@ SUPPORTED_EVENTS = [
 ]
 
 
+MAX_WEBHOOK_URL_LENGTH = 2048
+BLOCKED_WEBHOOK_HOSTS = {
+    "localhost",
+    "localhost.localdomain",
+    "ip6-localhost",
+    "metadata.google.internal",
+}
+BLOCKED_WEBHOOK_SUFFIXES = (
+    ".localhost",
+    ".local",
+    ".internal",
+    ".home.arpa",
+    ".lan",
+)
+
+
+def validate_webhook_url(url) -> str:
+    """Validate a webhook destination against SSRF-prone targets.
+
+    Only public HTTPS destinations are allowed. Hostname DNS resolution is not
+    performed here (offline-safe); see deployment limitations for DNS rebinding.
+    """
+    if not isinstance(url, str) or not url:
+        raise ValueError("url must be a non-empty string")
+    if url != url.strip():
+        raise ValueError("url must not contain leading or trailing spaces")
+    if len(url) > MAX_WEBHOOK_URL_LENGTH:
+        raise ValueError("url is too long")
+    if any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in url):
+        raise ValueError("url must not contain whitespace or control characters")
+    parsed = urlparse(url)
+    if parsed.scheme != "https":
+        raise ValueError("url must use https")
+    if parsed.username is not None or parsed.password is not None:
+        raise ValueError("url must not contain credentials")
+    if not parsed.hostname:
+        raise ValueError("url must include a host")
+    try:
+        parsed.port
+    except ValueError:
+        raise ValueError("url has an invalid port")
+    host = parsed.hostname.lower().rstrip(".")
+    if host in BLOCKED_WEBHOOK_HOSTS or any(
+        host.endswith(suffix) for suffix in BLOCKED_WEBHOOK_SUFFIXES
+    ):
+        raise ValueError("url host is not allowed")
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        ip = None
+    if ip is not None and not ip.is_global:
+        raise ValueError("url host must be a public address")
+    return url
+
+
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -26,6 +83,10 @@ def deliver_webhook(url, secret, event, payload, timeout=3.0):
 
     Returns (status_code, success, error). Never raises.
     """
+    try:
+        validate_webhook_url(url)
+    except ValueError:
+        return None, False, "Invalid URL"
     try:
         body = {
             "id": uuid.uuid4().hex,

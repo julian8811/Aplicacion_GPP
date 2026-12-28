@@ -20,26 +20,31 @@ from test_roadmap_phase3 import _main_evaluation, _summary_seed
 
 
 class ProbeBucket:
-    def __init__(self, public="https://cdn.example/x", upload_error=None, url_error=None, has_url=True):
+    def __init__(self, signed="https://sign.example/x", upload_error=None, url_error=None, has_url=True):
         if has_url:
-            self.get_public_url = self._get_url
-        self._public = public
+            self.create_signed_url = self._get_url
+        self._signed = signed
         self.upload_error = upload_error
         self.url_error = url_error
         self.uploads = []
         self.urls = []
+        self.ttls = []
 
-    def _get_url(self, path, options=None):
+    def _get_url(self, path, expires_in=300, options=None):
         self.urls.append(path)
+        self.ttls.append(expires_in)
         if self.url_error:
             raise self.url_error
-        return self._public
+        return self._signed
 
     def upload(self, path, file, file_options=None, /):
         self.uploads.append((path, file, file_options))
         if self.upload_error:
             raise self.upload_error
         return {"path": path}
+
+    def get_public_url(self, path):  # pragma: no cover - must never be called
+        raise AssertionError("public bucket URLs must not be used")
 
 
 class ProbeStorage:
@@ -56,7 +61,9 @@ def _patch(monkeypatch, bucket=None, settings_bucket="gpp-files", db_error=None,
     bucket = bucket or ProbeBucket()
     storage = ProbeStorage(bucket)
     if with_storage_url:
-        storage.get_public_url = lambda path: f"https://storage-level/{path}"
+        storage.create_signed_url = (
+            lambda path, expires_in=300, options=None: f"https://storage-level/{path}?ttl={expires_in}"
+        )
     client = SimpleNamespace(storage=storage)
 
     def fail_db():
@@ -65,7 +72,9 @@ def _patch(monkeypatch, bucket=None, settings_bucket="gpp-files", db_error=None,
     def settings():
         if settings_error:
             raise settings_error
-        return SimpleNamespace(supabase_storage_bucket=settings_bucket)
+        return SimpleNamespace(
+            supabase_storage_bucket=settings_bucket, upload_signed_url_ttl=300
+        )
 
     monkeypatch.setattr(uploads_module, "get_db", fail_db if db_error else (lambda: client))
     monkeypatch.setattr(uploads_module, "get_settings", settings)
@@ -158,29 +167,31 @@ def test_probe_upload_validation_order_and_limits(api_client, fake_db, monkeypat
 
 
 def test_probe_upload_storage_contract_and_url_shapes(api_client, fake_db, monkeypatch):
-    # dict with extra keys, string, storage-level fallback
-    bucket = ProbeBucket(public={"publicUrl": "https://cdn/x.pdf", "extra": 1})
+    # signed URL dict with extra keys, never public bucket URL
+    bucket = ProbeBucket(signed={"signedURL": "https://sign/x.pdf", "extra": 1})
     client, _ = _patch(monkeypatch, bucket=bucket)
     r = api_client.post("/api/uploads", files={"file": ("a.pdf", b"data", "text/html")}, data={"folder": "evidencias"})
     assert r.status_code == 200, r.text
     body = r.json()
-    assert body["url"] == "https://cdn/x.pdf"
+    assert body["url"] == "https://sign/x.pdf"
     assert body["content_type"] == "application/pdf"  # client text/html ignored
     assert body["bucket"] == "gpp-files"
-    assert set(body) == {"path", "url", "bucket", "filename", "content_type", "size"}
+    assert set(body) == {"path", "url", "bucket", "filename", "content_type", "size", "expires_in"}
+    assert body["expires_in"] == 300
     path, content, options = bucket.uploads[0]
     assert (path, content, options) == (body["path"], b"data", {"content-type": "application/pdf"})
     assert bucket.urls == [body["path"]]
+    assert bucket.ttls == [300]
     assert client.storage.from_calls == ["gpp-files"]
 
-    # storage-level get_public_url fallback when bucket proxy has no method
+    # storage-level create_signed_url fallback when bucket proxy has no method
     bucket = ProbeBucket(has_url=False)
     _patch(monkeypatch, bucket=bucket, with_storage_url=True)
     r = api_client.post("/api/uploads", files={"file": ("a.png", b"img", "image/png")})
     assert r.status_code == 200
-    assert r.json()["url"] == f"https://storage-level/{r.json()['path']}"
+    assert r.json()["url"] == f"https://storage-level/{r.json()['path']}?ttl=300"
 
-    # no url method anywhere -> 503
+    # no signed URL method anywhere -> 503
     _patch(monkeypatch, bucket=ProbeBucket(has_url=False))
     r = api_client.post("/api/uploads", files={"file": ("a.png", b"img", "image/png")})
     assert r.status_code == 503 and r.json()["detail"] == "Storage unavailable"
@@ -223,7 +234,14 @@ def test_probe_upload_real_storage3_signature(api_client, fake_db, monkeypatch):
     """Drive uploads.py through a real storage3 SyncStorageClient with mocked HTTP."""
     captured = {}
 
+    requests = []
+
     def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if "/object/sign/" in str(request.url):
+            return httpx.Response(
+                200, json={"signedURL": "/object/sign/gpp-files/report.pdf?token=abc"}
+            )
         captured["method"] = request.method
         captured["url"] = str(request.url)
         captured["headers"] = dict(request.headers)
@@ -253,9 +271,14 @@ def test_probe_upload_real_storage3_signature(api_client, fake_db, monkeypatch):
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["url"].startswith(
-        "https://proj.supabase.co/storage/v1/object/public/gpp-files/user-a/evidencias/"
+        "https://proj.supabase.co/storage/v1/object/sign/"
     ), body["url"]
-    assert body["url"].split("?")[0].endswith(body["path"])
+    assert "token=abc" in body["url"]
+    assert body["expires_in"] == 300
+    assert len(requests) == 2
+    sign_request = requests[1]
+    assert "/object/sign/" in str(sign_request.url)
+    assert b'"expiresIn"' in sign_request.content and b'"300"' in sign_request.content
     assert captured["method"] == "POST"
     assert captured["url"] == (
         "https://proj.supabase.co/storage/v1/object/gpp-files/"

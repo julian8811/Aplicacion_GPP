@@ -77,17 +77,26 @@ async def update_template(template_id: str, data: TemplateUpdate, user: dict = D
     """Update a template (only owner)"""
     supabase = get_db()
     
-    # Check ownership
-    response = supabase.table("evaluation_templates").select("*").eq("id", template_id).execute()
+    # Owner-scoped lookup and update (service-role DB bypasses RLS).
+    response = (
+        supabase.table("evaluation_templates")
+        .select("*")
+        .eq("id", template_id)
+        .eq("created_by", user["id"])
+        .execute()
+    )
     if not response.data:
         raise HTTPException(status_code=404, detail="Template not found")
     
-    if response.data[0]["created_by"] != user["id"]:
-        raise HTTPException(status_code=403, detail="Only owner can update template")
-    
     update_data = {k: v for k, v in data.model_dump().items() if v is not None}
     
-    response = supabase.table("evaluation_templates").update(update_data).eq("id", template_id).execute()
+    response = (
+        supabase.table("evaluation_templates")
+        .update(update_data)
+        .eq("id", template_id)
+        .eq("created_by", user["id"])
+        .execute()
+    )
     return response.data[0] if response.data else None
 
 
@@ -96,15 +105,20 @@ async def delete_template(template_id: str, user: dict = Depends(get_current_use
     """Delete a template (only owner)"""
     supabase = get_db()
     
-    # Check ownership
-    response = supabase.table("evaluation_templates").select("*").eq("id", template_id).execute()
+    # Owner-scoped lookup and delete (service-role DB bypasses RLS).
+    response = (
+        supabase.table("evaluation_templates")
+        .select("id")
+        .eq("id", template_id)
+        .eq("created_by", user["id"])
+        .execute()
+    )
     if not response.data:
         raise HTTPException(status_code=404, detail="Template not found")
     
-    if response.data[0]["created_by"] != user["id"]:
-        raise HTTPException(status_code=403, detail="Only owner can delete template")
-    
-    supabase.table("evaluation_templates").delete().eq("id", template_id).execute()
+    supabase.table("evaluation_templates").delete().eq("id", template_id).eq(
+        "created_by", user["id"]
+    ).execute()
     return {"message": "Template deleted successfully"}
 
 

@@ -27,6 +27,9 @@ class Settings(BaseSettings):
     # Only this email may self-register as "owner" (empty disables bootstrap owner)
     bootstrap_owner_email: str = ""
 
+    # Temporary signed URL lifetime for private Storage objects (seconds, clamped 30..3600)
+    upload_signed_url_ttl: int = 300
+
     # Optional OpenAI-compatible LLM provider for the assistant (empty key = deterministic rules)
     llm_api_key: str = ""
     llm_base_url: str = "https://api.openai.com/v1"

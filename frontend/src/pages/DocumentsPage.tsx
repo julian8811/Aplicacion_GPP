@@ -33,6 +33,8 @@ import {
 } from 'lucide-react'
 import { cn, formatDate, formatShortDate } from '@/lib/utils'
 import { toast } from '@/lib/toast'
+import { toStorageRef } from '@/lib/storage'
+import { StorageFileLink } from '@/components/shared/StorageFileLink'
 import type {
   DocumentInput,
   DocumentRecord,
@@ -408,8 +410,9 @@ export function DocumentsPage() {
     if (!file) return
     try {
       const response = await uploadFile.mutateAsync({ file, folder: 'documents' })
-      setForm((current) => ({ ...current, file_url: response.url }))
-      toast.success('Archivo subido correctamente')
+      if (!response.path) throw new Error('Upload path missing')
+      setForm((current) => ({ ...current, file_url: toStorageRef(response.path) }))
+      toast.success('Archivo subido. Se guardó como referencia privada.')
     } catch (error) {
       toast.error(extractUploadError(error))
     }
@@ -591,14 +594,10 @@ export function DocumentsPage() {
                       {doc.file_url && (
                         <p className="flex items-start gap-1.5">
                           <ExternalLink className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                          <a
+                          <StorageFileLink
                             href={doc.file_url}
-                            target="_blank"
-                            rel="noreferrer"
                             className="break-all font-semibold text-colmayor-teal-700 hover:underline"
-                          >
-                            Ver archivo
-                          </a>
+                          />
                         </p>
                       )}
                       <p className="flex items-start gap-1.5">

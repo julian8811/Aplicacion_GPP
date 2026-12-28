@@ -73,17 +73,18 @@ async def get_schedule(schedule_id: str, user: dict = Depends(get_current_user))
     """Get a single schedule by ID"""
     supabase = get_db()
     
-    response = supabase.table("evaluation_schedules").select("*").eq("id", schedule_id).execute()
+    response = (
+        supabase.table("evaluation_schedules")
+        .select("*")
+        .eq("id", schedule_id)
+        .eq("created_by", user["id"])
+        .execute()
+    )
     
     if not response.data:
         raise HTTPException(status_code=404, detail="Schedule not found")
     
-    schedule = response.data[0]
-    
-    if schedule["created_by"] != user["id"]:
-        raise HTTPException(status_code=403, detail="Access denied")
-    
-    return schedule
+    return response.data[0]
 
 
 @router.put("/{schedule_id}")
@@ -95,19 +96,28 @@ async def update_schedule(
     """Update a schedule (only owner)"""
     supabase = get_db()
     
-    # Check ownership
-    response = supabase.table("evaluation_schedules").select("*").eq("id", schedule_id).execute()
+    # Owner-scoped lookup and update (service-role DB bypasses RLS).
+    response = (
+        supabase.table("evaluation_schedules")
+        .select("*")
+        .eq("id", schedule_id)
+        .eq("created_by", user["id"])
+        .execute()
+    )
     if not response.data:
         raise HTTPException(status_code=404, detail="Schedule not found")
-    
-    if response.data[0]["created_by"] != user["id"]:
-        raise HTTPException(status_code=403, detail="Only owner can update schedule")
     
     update_data = {k: v for k, v in data.model_dump().items() if v is not None}
     if 'next_due' in update_data and update_data['next_due']:
         update_data['next_due'] = update_data['next_due'].isoformat()
     
-    response = supabase.table("evaluation_schedules").update(update_data).eq("id", schedule_id).execute()
+    response = (
+        supabase.table("evaluation_schedules")
+        .update(update_data)
+        .eq("id", schedule_id)
+        .eq("created_by", user["id"])
+        .execute()
+    )
     return response.data[0] if response.data else None
 
 
@@ -116,15 +126,20 @@ async def delete_schedule(schedule_id: str, user: dict = Depends(get_current_use
     """Delete a schedule (only owner)"""
     supabase = get_db()
     
-    # Check ownership
-    response = supabase.table("evaluation_schedules").select("*").eq("id", schedule_id).execute()
+    # Owner-scoped lookup and delete (service-role DB bypasses RLS).
+    response = (
+        supabase.table("evaluation_schedules")
+        .select("id")
+        .eq("id", schedule_id)
+        .eq("created_by", user["id"])
+        .execute()
+    )
     if not response.data:
         raise HTTPException(status_code=404, detail="Schedule not found")
     
-    if response.data[0]["created_by"] != user["id"]:
-        raise HTTPException(status_code=403, detail="Only owner can delete schedule")
-    
-    supabase.table("evaluation_schedules").delete().eq("id", schedule_id).execute()
+    supabase.table("evaluation_schedules").delete().eq("id", schedule_id).eq(
+        "created_by", user["id"]
+    ).execute()
     return {"message": "Schedule deleted successfully"}
 
 
@@ -136,15 +151,18 @@ async def trigger_schedule_reminder(
     """Manually trigger a schedule reminder"""
     supabase = get_db()
 
-    # Get schedule
-    response = supabase.table("evaluation_schedules").select("*").eq("id", schedule_id).execute()
+    # Get owned schedule (service-role DB bypasses RLS).
+    response = (
+        supabase.table("evaluation_schedules")
+        .select("*")
+        .eq("id", schedule_id)
+        .eq("created_by", user["id"])
+        .execute()
+    )
     if not response.data:
         raise HTTPException(status_code=404, detail="Schedule not found")
 
     schedule = response.data[0]
-
-    if schedule["created_by"] != user["id"]:
-        raise HTTPException(status_code=403, detail="Only owner can trigger schedule")
 
     # Email delivery must be configured; never report a success that was not sent.
     if not getattr(resend_client, "enabled", False):

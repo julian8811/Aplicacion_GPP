@@ -20,15 +20,19 @@ CREATE INDEX IF NOT EXISTS idx_templates_is_public ON evaluation_templates(is_pu
 ALTER TABLE evaluation_templates ENABLE ROW LEVEL SECURITY;
 
 -- RLS policies: users can see their own templates + public templates
+DROP POLICY IF EXISTS "Users can view own templates" ON evaluation_templates;
 CREATE POLICY "Users can view own templates" ON evaluation_templates
     FOR SELECT USING (created_by = auth.uid() OR is_public = true);
 
+DROP POLICY IF EXISTS "Users can insert own templates" ON evaluation_templates;
 CREATE POLICY "Users can insert own templates" ON evaluation_templates
     FOR INSERT WITH CHECK (created_by = auth.uid());
 
+DROP POLICY IF EXISTS "Users can update own templates" ON evaluation_templates;
 CREATE POLICY "Users can update own templates" ON evaluation_templates
     FOR UPDATE USING (created_by = auth.uid());
 
+DROP POLICY IF EXISTS "Users can delete own templates" ON evaluation_templates;
 CREATE POLICY "Users can delete own templates" ON evaluation_templates
     FOR DELETE USING (created_by = auth.uid());
 
@@ -41,6 +45,7 @@ BEGIN
 END;
 $$ language 'plpgsql';
 
+DROP TRIGGER IF EXISTS update_evaluation_templates_updated_at ON evaluation_templates;
 CREATE TRIGGER update_evaluation_templates_updated_at
     BEFORE UPDATE ON evaluation_templates
     FOR EACH ROW

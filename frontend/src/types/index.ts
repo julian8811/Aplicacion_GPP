@@ -455,6 +455,14 @@ export interface UploadResponse {
   filename: string
   content_type: string
   size: number
+  expires_in?: number
+}
+
+export interface SignedUrlResponse {
+  path: string
+  url: string
+  bucket: string
+  expires_in: number
 }
 
 // Improvement assistant (S3) — deterministic rules or optional LLM, human-review suggestions

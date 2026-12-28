@@ -1671,15 +1671,52 @@ function handleApiTokens(
   return null
 }
 
+function isBlockedWebhookHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/\.$/, '')
+  const blockedHosts = new Set([
+    'localhost',
+    'localhost.localdomain',
+    'ip6-localhost',
+    'metadata.google.internal',
+  ])
+  if (blockedHosts.has(host)) return true
+  if (['.localhost', '.local', '.internal', '.home.arpa', '.lan'].some((suffix) => host.endsWith(suffix))) {
+    return true
+  }
+  // Block literal private/loopback/link-local IPv4; IPv6 literals in brackets.
+  const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host)
+  if (ipv4) {
+    const parts = ipv4.slice(1).map(Number)
+    if (parts.some((part) => part > 255)) return true
+    const [a, b] = parts
+    if (a === 0 || a === 10 || a === 127 || a >= 224) return true
+    if (a === 169 && b === 254) return true
+    if (a === 172 && b >= 16 && b <= 31) return true
+    if (a === 192 && b === 168) return true
+    if (a === 100 && b >= 64 && b <= 127) return true
+    return false
+  }
+  if (host.includes(':')) {
+    const bare = host.replace(/^\[|\]$/g, '')
+    if (bare === '::' || bare === '::1') return true
+    if (/^f[cd][0-9a-f]{2}:/i.test(bare)) return true // fc00::/7
+    if (/^fe[89ab][0-9a-f]:/i.test(bare)) return true // fe80::/10
+    if (/^ff[0-9a-f]{2}:/i.test(bare)) return true // multicast
+  }
+  return false
+}
+
 function validateWebhookUrl(value: unknown): string | null {
-  if (typeof value !== 'string') return null
-  const trimmed = value.trim()
-  if (!trimmed) return null
+  if (typeof value !== 'string' || !value) return null
+  if (value !== value.trim() || value.length > 2048) return null
+  if (/[\s\x00-\x1f\x7f]/.test(value)) return null
   try {
-    const parsed = new URL(trimmed)
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
+    const parsed = new URL(value)
+    if (parsed.protocol !== 'https:') return null
+    if (parsed.username || parsed.password) return null
     if (!parsed.hostname || !parsed.host) return null
-    return trimmed
+    if (isBlockedWebhookHost(parsed.hostname)) return null
+    return value
   } catch {
     return null
   }
@@ -1755,7 +1792,7 @@ function handleWebhooks(
         return fail(config, 422, 'url cannot be null')
       }
       const url = validateWebhookUrl(body.url)
-      if (!url) return fail(config, 422, 'La URL debe ser http o https válida')
+      if (!url) return fail(config, 422, 'La URL debe ser una URL HTTPS pública válida')
       if (!hasOwn(body, 'events') || body.events === null) {
         return fail(config, 422, body.events === null ? 'events cannot be null' : 'Debe seleccionar al menos un evento')
       }
@@ -1828,7 +1865,7 @@ function handleWebhooks(
       }
       if (hasOwn(body, 'url')) {
         const url = validateWebhookUrl(body.url)
-        if (!url) return fail(config, 422, 'La URL debe ser http o https válida')
+        if (!url) return fail(config, 422, 'La URL debe ser una URL HTTPS pública válida')
         updates.url = url
       }
       if (hasOwn(body, 'events')) {
@@ -2063,6 +2100,11 @@ async function uploadFileUrl(file: Blob, contentType: string): Promise<string> {
   return dataUrl ?? `data:${contentType};base64,`
 }
 
+function isGuestStoragePath(path: string): boolean {
+  const match = /^guest\/([a-z0-9_-]{1,30})\/([a-f0-9]{32})\.([a-z0-9]+)$/.exec(path)
+  return Boolean(match && Object.prototype.hasOwnProperty.call(UPLOAD_CONTENT_TYPES, match[3]))
+}
+
 async function handleUploads(config: InternalAxiosRequestConfig): Promise<AxiosResponse> {
   const data = config.data as unknown
   if (typeof FormData === 'undefined' || !(data instanceof FormData)) {
@@ -2098,22 +2140,38 @@ async function handleUploads(config: InternalAxiosRequestConfig): Promise<AxiosR
     return await fail(config, 413, 'File too large')
   }
   const url = await uploadFileUrl(file, contentType)
+  const path = `guest/${folder}/${uploadUuid()}.${ext}`
+  guestState.uploadedFiles[path] = url
   return ok(config, {
-    path: `guest/${folder}/${uploadUuid()}.${ext}`,
+    path,
     url,
     bucket: 'guest',
     filename: baseName || `upload.${ext}`,
     content_type: contentType,
     size: file.size,
+    expires_in: 300,
   })
 }
 
 export async function guestAdapter(config: InternalAxiosRequestConfig): Promise<AxiosResponse> {
   const { path, method, query, segments, body } = parseRequest(config)
 
-  // File uploads (Roadmap Phase 3C S1)
+  // File uploads (Roadmap Phase 3C S1 + defensive private storage)
   if (method === 'post' && segments.length === 1 && segments[0] === 'uploads') {
     return handleUploads(config)
+  }
+  if (
+    method === 'get' &&
+    segments.length === 2 &&
+    segments[0] === 'uploads' &&
+    segments[1] === 'signed-url'
+  ) {
+    const rawPath = typeof query.path === 'string' ? query.path : ''
+    if (!rawPath) return fail(config, 422, 'path is required')
+    if (!isGuestStoragePath(rawPath)) return fail(config, 404, 'File not found')
+    const url = guestState.uploadedFiles[rawPath]
+    if (!url) return fail(config, 404, 'File not found')
+    return ok(config, { path: rawPath, url, bucket: 'guest', expires_in: 300 })
   }
 
   // Matrices

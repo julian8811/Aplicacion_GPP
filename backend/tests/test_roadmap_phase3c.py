@@ -56,16 +56,17 @@ class FakeBucket:
     def __init__(
         self,
         bucket_name="gpp-files",
-        public_result=_DEFAULT_PUBLIC,
+        signed_result=_DEFAULT_PUBLIC,
         upload_error=None,
         url_error=None,
     ):
         self.bucket_name = bucket_name
-        self.public_result = public_result
+        self.signed_result = signed_result
         self.upload_error = upload_error
         self.url_error = url_error
         self.upload_calls = []
         self.url_calls = []
+        self.ttl_calls = []
 
     def upload(self, path, content, file_options=None):
         self.upload_calls.append((path, content, file_options))
@@ -73,13 +74,19 @@ class FakeBucket:
             raise self.upload_error
         return {"path": path}
 
-    def get_public_url(self, path):
+    def create_signed_url(self, path, expires_in):
         self.url_calls.append(path)
+        self.ttl_calls.append(expires_in)
         if self.url_error is not None:
             raise self.url_error
-        if self.public_result is _DEFAULT_PUBLIC:
-            return f"https://storage.example/{self.bucket_name}/{path}"
-        return self.public_result
+        if self.signed_result is _DEFAULT_PUBLIC:
+            return {
+                "signedURL": f"https://signed.example/{self.bucket_name}/{path}?expires={expires_in}"
+            }
+        return self.signed_result
+
+    def get_public_url(self, path):  # pragma: no cover - must never be called
+        raise AssertionError("public bucket URLs must not be used")
 
 
 class FakeStorage:
@@ -120,7 +127,9 @@ def _patch_storage(
     monkeypatch.setattr(
         uploads_module,
         "get_settings",
-        lambda: SimpleNamespace(supabase_storage_bucket=settings_bucket),
+        lambda: SimpleNamespace(
+            supabase_storage_bucket=settings_bucket, upload_signed_url_ttl=300
+        ),
     )
     return client, bucket
 
@@ -146,6 +155,7 @@ def test_upload_success_path_owner_uuid_type_and_response(
         "filename",
         "content_type",
         "size",
+        "expires_in",
     }
     assert client.storage.from_calls == ["gpp-files"]
     assert body["bucket"] == "gpp-files"
@@ -159,7 +169,8 @@ def test_upload_success_path_owner_uuid_type_and_response(
     assert len(uuid_hex) == 32
     assert all(ch in "0123456789abcdef" for ch in uuid_hex)
     assert "report" not in body["path"]
-    assert body["url"] == f"https://storage.example/gpp-files/{body['path']}"
+    assert body["url"] == f"https://signed.example/gpp-files/{body['path']}?expires=300"
+    assert body["expires_in"] == 300
 
     assert len(bucket.upload_calls) == 1
     path, uploaded_content, options = bucket.upload_calls[0]
@@ -167,6 +178,7 @@ def test_upload_success_path_owner_uuid_type_and_response(
     assert uploaded_content == content
     assert options == {"content-type": "application/pdf"}
     assert bucket.url_calls == [body["path"]]
+    assert bucket.ttl_calls == [300]
 
 
 def test_upload_default_folder_and_custom_settings_bucket(
@@ -213,21 +225,28 @@ def test_upload_extension_type_map_case_insensitive(api_client, fake_db, monkeyp
         assert body["path"].endswith(f".{ext}"), ext
 
 
-def test_upload_public_url_dict_and_string(api_client, fake_db, monkeypatch):
-    bucket = FakeBucket(public_result={"publicUrl": "https://cdn.example/a.pdf"})
+def test_upload_signed_url_dict_and_string(api_client, fake_db, monkeypatch):
+    bucket = FakeBucket(signed_result={"signedURL": "https://sign.example/a.pdf"})
     _patch_storage(monkeypatch, bucket=bucket)
     first = api_client.post(
         "/api/uploads", files={"file": ("a.pdf", b"x", "application/pdf")}
     )
     assert first.status_code == 200
-    assert first.json()["url"] == "https://cdn.example/a.pdf"
+    assert first.json()["url"] == "https://sign.example/a.pdf"
 
-    bucket.public_result = "https://cdn.example/b.pdf"
+    bucket.signed_result = {"signedUrl": "https://sign.example/b.pdf"}
     second = api_client.post(
         "/api/uploads", files={"file": ("b.pdf", b"x", "application/pdf")}
     )
     assert second.status_code == 200
-    assert second.json()["url"] == "https://cdn.example/b.pdf"
+    assert second.json()["url"] == "https://sign.example/b.pdf"
+
+    bucket.signed_result = "https://sign.example/c.pdf"
+    third = api_client.post(
+        "/api/uploads", files={"file": ("c.pdf", b"x", "application/pdf")}
+    )
+    assert third.status_code == 200
+    assert third.json()["url"] == "https://sign.example/c.pdf"
 
 
 def test_upload_owner_path_uses_authenticated_user(api_client, fake_db, monkeypatch):
@@ -343,7 +362,7 @@ def test_upload_storage_failures_return_503_without_leaking_details(
     assert r1.json()["detail"] == "Storage unavailable"
     assert secret_message not in r1.text
 
-    # public URL failure
+    # signed URL failure
     bucket = FakeBucket(url_error=RuntimeError(secret_message))
     _patch_storage(monkeypatch, bucket=bucket)
     r2 = api_client.post("/api/uploads", files={"file": ("a.pdf", b"x", "application/pdf")})
@@ -358,14 +377,22 @@ def test_upload_storage_failures_return_503_without_leaking_details(
     assert r3.json()["detail"] == "Storage unavailable"
     assert secret_message not in r3.text
 
-    # invalid public URL shapes
-    for bad_public in (None, "", {}, {"publicUrl": ""}, {"publicUrl": None}, 123):
-        bucket = FakeBucket(public_result=bad_public)
+    # invalid signed URL shapes
+    for bad_signed in (
+        None,
+        "",
+        {},
+        {"signedURL": ""},
+        {"signedURL": None},
+        {"signedUrl": None},
+        123,
+    ):
+        bucket = FakeBucket(signed_result=bad_signed)
         _patch_storage(monkeypatch, bucket=bucket)
         r = api_client.post(
             "/api/uploads", files={"file": ("a.pdf", b"x", "application/pdf")}
         )
-        assert r.status_code == 503, bad_public
+        assert r.status_code == 503, bad_signed
         assert r.json()["detail"] == "Storage unavailable"
 
     # empty bucket configuration

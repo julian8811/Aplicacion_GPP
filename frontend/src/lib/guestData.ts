@@ -586,6 +586,7 @@ export interface GuestState {
   apiTokens: GuestApiToken[]
   webhooks: GuestWebhook[]
   webhookDeliveries: GuestWebhookDelivery[]
+  uploadedFiles: Record<string, string>
 }
 
 const RECOMENDACIONES: Record<string, Record<string, string>> = {
@@ -2189,6 +2190,7 @@ function createInitialState(): GuestState {
     apiTokens,
     webhooks,
     webhookDeliveries,
+    uploadedFiles: {},
   }
 }
 

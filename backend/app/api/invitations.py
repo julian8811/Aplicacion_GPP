@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from app.core.dependencies import get_current_user
 from app.core.supabase import get_db
+from app.public_limits import limit_public_invitations
 
 router = APIRouter(prefix="/invitations", tags=["invitations"])
 
@@ -57,7 +58,7 @@ def _require_manager(user: dict) -> None:
 
 
 class InvitationCreate(BaseModel):
-    email: str = Field(..., min_length=1)
+    email: str = Field(..., min_length=1, max_length=254)
     role: InvitationRole = "editor"
     expires_at: Optional[str] = None
 
@@ -138,7 +139,7 @@ async def create_invitation(
     return _serialize_invitation(row)
 
 
-@router.get("/token/{token}")
+@router.get("/token/{token}", dependencies=[Depends(limit_public_invitations)])
 async def get_invitation_by_token(token: str):
     """Public invitation lookup exposing only non-sensitive fields."""
     supabase = get_db()
@@ -157,7 +158,7 @@ async def get_invitation_by_token(token: str):
     }
 
 
-@router.post("/token/{token}/accept")
+@router.post("/token/{token}/accept", dependencies=[Depends(limit_public_invitations)])
 async def accept_invitation(token: str, user: dict = Depends(get_current_user)):
     """Accept an invitation matching the authenticated user's email."""
     supabase = get_db()
@@ -210,7 +211,7 @@ async def accept_invitation(token: str, user: dict = Depends(get_current_user)):
 
     supabase.table("invitations").update(
         {"status": "aceptada", "accepted_at": _now_iso()}
-    ).eq("id", invitation.get("id")).execute()
+    ).eq("id", invitation.get("id")).eq("status", "pendiente").execute()
 
     return {"message": "Invitation accepted", "role": role}
 

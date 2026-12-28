@@ -590,11 +590,25 @@ def test_webhook_list_get_update_counts_and_ownership(api_client, fake_db):
     assert fetched.status_code == 200
     assert fetched.json()["deliveries_count"] == 2
 
+    # Non-public / plain HTTP destinations are rejected (SSRF hardening).
+    for bad_url in (
+        "http://localhost:9000/new",
+        "https://localhost:9000/new",
+        "https://127.0.0.1/new",
+        "https://169.254.169.254/latest",
+        "https://internal.local/hook",
+        "https://user:pass@example.com/hook",
+        "http://example.com/new",
+    ):
+        assert api_client.put(
+            "/api/webhooks/wh-own", json={"url": bad_url}
+        ).status_code == 422, bad_url
+
     updated = api_client.put(
         "/api/webhooks/wh-own",
         json={
             "name": "Renombrado",
-            "url": "http://localhost:9000/new",
+            "url": "https://example.com/new",
             "events": ["document.approved", "document.approved", "evaluation.created"],
             "active": False,
         },
@@ -602,7 +616,7 @@ def test_webhook_list_get_update_counts_and_ownership(api_client, fake_db):
     assert updated.status_code == 200
     body = updated.json()
     assert body["name"] == "Renombrado"
-    assert body["url"] == "http://localhost:9000/new"
+    assert body["url"] == "https://example.com/new"
     assert body["events"] == ["document.approved", "evaluation.created"]
     assert body["active"] is False
     assert body["secret"] == "whsec_own"

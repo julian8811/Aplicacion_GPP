@@ -720,12 +720,15 @@ def test_foreign_template_schedule_mutations_denied(api_client, seed_db, fake_db
         {"id": "tpl-other", "name": "other", "created_by": "user-b", "is_public": False}
     ]
     assert api_client.get("/api/templates/tpl-other").status_code == 403
-    assert api_client.put("/api/templates/tpl-other", json={"name": "hacked"}).status_code == 403
-    assert api_client.delete("/api/templates/tpl-other").status_code == 403
-    assert api_client.get("/api/schedules/sched-foreign").status_code == 403
-    assert api_client.put("/api/schedules/sched-foreign", json={"name": "hacked"}).status_code == 403
-    assert api_client.delete("/api/schedules/sched-foreign").status_code == 403
+    assert api_client.put("/api/templates/tpl-other", json={"name": "hacked"}).status_code == 404
+    assert api_client.delete("/api/templates/tpl-other").status_code == 404
+    assert api_client.get("/api/schedules/sched-foreign").status_code == 404
+    assert api_client.put("/api/schedules/sched-foreign", json={"name": "hacked"}).status_code == 404
+    assert api_client.delete("/api/schedules/sched-foreign").status_code == 404
     assert fake_db.tables["evaluation_templates"][0]["name"] == "other"
+    assert [
+        row for row in fake_db.tables["evaluation_schedules"] if row["id"] == "sched-foreign"
+    ]
 
 
 def test_comparison_recommendations_reject_foreign_eval(api_client, seed_db):

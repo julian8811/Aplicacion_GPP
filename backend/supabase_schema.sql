@@ -1,6 +1,8 @@
 -- ============================================================================
 -- GPP (Gestión Por Procesos) - Canonical base schema for Supabase
--- Fresh installs: run this file, then apply supabase/migrations/*.sql.
+-- Empty Supabase project: run this file, then 006_seed_industry_benchmarks.sql
+-- and (optionally, when pg_cron/pg_net and app settings are configured)
+-- 008_schedule_reminders_cron.sql. See supabase/BOOTSTRAP_EMPTY.md.
 -- Existing databases: apply the migrations (007 aligns schema + RLS).
 -- ============================================================================
 
@@ -194,6 +196,9 @@ CREATE TABLE IF NOT EXISTS evaluation_templates (
     updated_at TIMESTAMPTZ DEFAULT now()
 );
 
+CREATE INDEX IF NOT EXISTS idx_templates_created_by ON evaluation_templates(created_by);
+CREATE INDEX IF NOT EXISTS idx_templates_is_public ON evaluation_templates(is_public);
+
 -- EVALUATION_SCHEDULES (recurring evaluation reminders)
 CREATE TABLE IF NOT EXISTS evaluation_schedules (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -206,6 +211,11 @@ CREATE TABLE IF NOT EXISTS evaluation_schedules (
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+CREATE INDEX IF NOT EXISTS idx_evaluation_schedules_next_due
+    ON evaluation_schedules(next_due) WHERE active = true;
+CREATE INDEX IF NOT EXISTS idx_evaluation_schedules_created_by
+    ON evaluation_schedules(created_by);
 
 -- INDUSTRY_BENCHMARKS (shared reference data)
 CREATE TABLE IF NOT EXISTS industry_benchmarks (
@@ -424,6 +434,27 @@ DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
 CREATE TRIGGER on_auth_user_created
     AFTER INSERT ON auth.users
     FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
+
+-- Keep updated_at current for template and schedule mutations (idempotent).
+CREATE OR REPLACE FUNCTION public.update_updated_at_column()
+RETURNS TRIGGER AS $$
+BEGIN
+    NEW.updated_at = now();
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS update_evaluation_templates_updated_at ON evaluation_templates;
+CREATE TRIGGER update_evaluation_templates_updated_at
+    BEFORE UPDATE ON evaluation_templates
+    FOR EACH ROW
+    EXECUTE FUNCTION public.update_updated_at_column();
+
+DROP TRIGGER IF EXISTS update_evaluation_schedules_updated_at ON evaluation_schedules;
+CREATE TRIGGER update_evaluation_schedules_updated_at
+    BEFORE UPDATE ON evaluation_schedules
+    FOR EACH ROW
+    EXECUTE FUNCTION public.update_updated_at_column();
 
 -- ----------------------------------------------------------------------------
 -- Row Level Security: authenticated users access only their own rows
@@ -816,6 +847,26 @@ CREATE POLICY "training_records_delete_own" ON training_records
     USING (owner_id = (SELECT auth.uid()));
 
 -- ============================================================================
+-- Grants (least privilege; RLS still restricts row visibility)
+-- Supabase projects provide anon/authenticated/service_role roles and the
+-- auth schema. The backend uses service_role when SUPABASE_SERVICE_KEY is set.
+-- ============================================================================
+GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated;
+GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO authenticated, service_role;
+GRANT SELECT ON public.industry_benchmarks TO anon;
+
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO authenticated;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+    GRANT ALL ON TABLES TO service_role;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+    GRANT USAGE, SELECT ON SEQUENCES TO authenticated, service_role;
+
+-- ============================================================================
 -- Verification:
 -- SELECT tablename, rowsecurity FROM pg_tables WHERE schemaname = 'public';
+-- SELECT count(*) FROM pg_policies WHERE schemaname = 'public';
+-- SELECT count(*) FROM industry_benchmarks;
 -- ============================================================================

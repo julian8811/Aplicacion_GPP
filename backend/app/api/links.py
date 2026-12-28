@@ -11,6 +11,7 @@ from app.api.matrices import MATRIZ_PA, MATRIZ_PO
 from app.core.dependencies import get_current_user
 from app.core.supabase import get_db
 from app.maturity import build_maturity
+from app.public_limits import limit_public_links
 
 router = APIRouter(prefix="/links", tags=["links"])
 public_router = APIRouter(prefix="/public/links", tags=["public-links"])
@@ -23,7 +24,7 @@ ALL_ASPECTS = PA_ASPECTS + PO_ASPECTS
 
 
 class LinkCreate(BaseModel):
-    label: str = Field(..., min_length=1)
+    label: str = Field(..., min_length=1, max_length=200)
     site_id: Optional[str] = None
     expires_at: Optional[str] = None
     status: Optional[LinkStatus] = "activa"
@@ -37,7 +38,7 @@ class LinkCreate(BaseModel):
 
 
 class LinkUpdate(BaseModel):
-    label: Optional[str] = Field(default=None, min_length=1)
+    label: Optional[str] = Field(default=None, min_length=1, max_length=200)
     site_id: Optional[str] = None
     expires_at: Optional[str] = None
     status: Optional[LinkStatus] = None
@@ -60,7 +61,7 @@ class LinkUpdate(BaseModel):
 
 
 class PublicSubmit(BaseModel):
-    respondent_name: Optional[str] = None
+    respondent_name: Optional[str] = Field(default=None, max_length=120)
     scores: Dict[str, Any]
 
     @field_validator("scores")
@@ -305,7 +306,7 @@ async def delete_link(link_id: str, user: dict = Depends(get_current_user)):
     return {"message": "Deleted successfully"}
 
 
-@public_router.get("/{token}")
+@public_router.get("/{token}", dependencies=[Depends(limit_public_links)])
 async def get_public_link(token: str):
     """Resolve a public self-assessment link without leaking owner data."""
     supabase = get_db()
@@ -322,7 +323,7 @@ async def get_public_link(token: str):
     }
 
 
-@public_router.post("/{token}/submit")
+@public_router.post("/{token}/submit", dependencies=[Depends(limit_public_links)])
 async def submit_public_link(token: str, data: PublicSubmit):
     """Submit an anonymous self-assessment for an active public link."""
     supabase = get_db()

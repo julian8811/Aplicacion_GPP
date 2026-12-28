@@ -4,7 +4,7 @@ import re
 import uuid
 from typing import Optional
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app.config import get_settings
 from app.core.dependencies import get_current_user
@@ -50,12 +50,25 @@ def _normalize_public_url(public) -> Optional[str]:
 
 @router.post("")
 async def upload_file(
-    file: UploadFile = File(...),
-    folder: str = Form("general"),
+    request: Request,
     user: dict = Depends(get_current_user),
 ):
     """Upload an allowed file to Supabase Storage under the current user path."""
-    if not isinstance(folder, str) or not FOLDER_PATTERN.fullmatch(folder):
+    form = await request.form()
+    file = form.get("file")
+    if file is None or not hasattr(file, "filename") or not hasattr(file, "read"):
+        raise HTTPException(status_code=422, detail="File is required")
+
+    # Read the raw field so an explicitly empty folder is rejected instead of
+    # being silently replaced by the "general" default.
+    raw_folder = form.get("folder")
+    if raw_folder is None:
+        folder = "general"
+    elif isinstance(raw_folder, str):
+        folder = raw_folder
+    else:
+        raise HTTPException(status_code=422, detail="Invalid folder")
+    if not FOLDER_PATTERN.fullmatch(folder):
         raise HTTPException(status_code=422, detail="Invalid folder")
 
     safe_name = _safe_filename(file.filename)

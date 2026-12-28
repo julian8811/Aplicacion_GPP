@@ -12,12 +12,20 @@ import {
   guestId,
   guestState,
   parseDueDateMs,
+  computeRiskComputed,
+  computeSupplierComputed,
   type GuestActionPlan,
+  type GuestAudit,
+  type GuestAuditFinding,
+  type GuestDocument,
   type GuestEvaluation,
+  type GuestNonconformity,
   type GuestNotificationPreferences,
   type GuestProcess,
   type GuestRatingValues,
+  type GuestRisk,
   type GuestSchedule,
+  type GuestSupplier,
   type GuestTemplate,
 } from './guestData'
 import { parseLocalDate, toLocalDateString } from './utils'
@@ -132,6 +140,841 @@ function nextDueForFrequency(currentIso: string, frequency: GuestSchedule['frequ
 
 function evaluationById(id: string): GuestEvaluation | undefined {
   return guestState.evaluations.find((evaluation) => evaluation.id === id)
+}
+
+
+// ── Roadmap Phase 2: guest parity handlers (S1–S6) ─────────────────────────
+
+const RISK_TYPES = ['riesgo', 'oportunidad']
+const RISK_STATUSES = ['abierto', 'en_tratamiento', 'mitigado', 'cerrado']
+const NC_SOURCES = ['auditoria', 'queja', 'autoevaluacion', 'indicador', 'proveedor', 'otro']
+const NC_SEVERITIES = ['alta', 'media', 'baja']
+const NC_STATUSES = ['abierta', 'en_analisis', 'en_accion', 'cerrada']
+const ROOT_CAUSE_METHODS = ['5_porques', 'ishikawa', 'otro']
+const ISHIKAWA_CATEGORIES = ['mano_de_obra', 'metodo', 'maquina', 'material', 'medicion', 'medio_ambiente']
+const AUDIT_STATUSES = ['planificada', 'en_curso', 'completada']
+const FINDING_TYPES = ['conformidad', 'no_conformidad', 'observacion', 'oportunidad']
+const FINDING_STATUSES = ['abierto', 'en_tratamiento', 'cerrado']
+const DOC_TYPES = ['procedimiento', 'politica', 'formato', 'registro', 'instructivo']
+const DOC_STATUSES = ['borrador', 'en_revision', 'vigente', 'obsoleto']
+const SUPPLIER_STATUSES = ['homologado', 'en_evaluacion', 'rechazado', 'suspendido']
+
+function hasOwn(body: Record<string, any>, key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(body, key)
+}
+
+function asInt(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isInteger(value)) return value
+  if (typeof value === 'string' && /^-?\d+$/.test(value.trim())) return Number(value)
+  return null
+}
+
+function inEnum(value: unknown, allowed: string[]): boolean {
+  return typeof value === 'string' && allowed.includes(value)
+}
+
+interface FieldRule {
+  key: string
+  nullableOnCreate?: boolean
+  nullableOnUpdate?: boolean
+  enumValues?: string[]
+}
+
+type ValidationResult<T> = { ok: true; value: T } | { ok: false; detail: string }
+
+function validateCreateFields(
+  body: Record<string, any>,
+  rules: FieldRule[]
+): ValidationResult<Record<string, any>> {
+  const result: Record<string, any> = {}
+  for (const rule of rules) {
+    const present = hasOwn(body, rule.key)
+    if (!present) continue
+    const value = body[rule.key]
+    if (value === null) {
+      if (rule.nullableOnCreate) {
+        result[rule.key] = null
+        continue
+      }
+      return { ok: false, detail: `${rule.key} cannot be null` }
+    }
+    if (rule.enumValues && !inEnum(value, rule.enumValues)) {
+      return { ok: false, detail: `${rule.key} has an invalid value` }
+    }
+    result[rule.key] = value
+  }
+  return { ok: true, value: result }
+}
+
+function validateUpdateFields(
+  body: Record<string, any>,
+  rules: FieldRule[]
+): ValidationResult<Record<string, any>> {
+  const result: Record<string, any> = {}
+  for (const rule of rules) {
+    if (!hasOwn(body, rule.key)) continue
+    const value = body[rule.key]
+    if (value === null) {
+      if (rule.nullableOnUpdate) {
+        result[rule.key] = null
+        continue
+      }
+      return { ok: false, detail: `${rule.key} cannot be null` }
+    }
+    if (rule.enumValues && !inEnum(value, rule.enumValues)) {
+      return { ok: false, detail: `${rule.key} has an invalid value` }
+    }
+    result[rule.key] = value
+  }
+  return { ok: true, value: result }
+}
+
+function requireNonEmptyString(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim()
+  return trimmed ? trimmed : null
+}
+
+function requireIntRange(value: unknown, min: number, max: number): number | null {
+  const parsed = asInt(value)
+  if (parsed === null || parsed < min || parsed > max) return null
+  return parsed
+}
+
+function processExists(id: unknown): boolean {
+  return typeof id === 'string' && guestState.processes.some((process) => process.id === id)
+}
+
+function auditExists(id: unknown): boolean {
+  return typeof id === 'string' && guestState.audits.some((audit) => audit.id === id)
+}
+
+function nonconformityExists(id: unknown): boolean {
+  return typeof id === 'string' && guestState.nonconformities.some((nc) => nc.id === id)
+}
+
+function withRiskOutput(risk: GuestRisk): GuestRisk {
+  return { ...clone(risk), ...computeRiskComputed(risk) }
+}
+
+function withSupplierOutput(supplier: GuestSupplier): GuestSupplier {
+  return { ...clone(supplier), ...computeSupplierComputed(supplier) }
+}
+
+function handleRisks(
+  config: InternalAxiosRequestConfig,
+  method: string,
+  segments: string[],
+  body: Record<string, any>
+): Promise<AxiosResponse> | AxiosResponse | null {
+  const rules: FieldRule[] = [
+    { key: 'type', nullableOnCreate: true, enumValues: RISK_TYPES },
+    { key: 'status', nullableOnCreate: true, enumValues: RISK_STATUSES },
+    { key: 'description', nullableOnCreate: true, nullableOnUpdate: true },
+    { key: 'category', nullableOnCreate: true, nullableOnUpdate: true },
+    { key: 'mitigation', nullableOnCreate: true, nullableOnUpdate: true },
+    { key: 'responsible', nullableOnCreate: true, nullableOnUpdate: true },
+    { key: 'due_date', nullableOnCreate: true, nullableOnUpdate: true },
+  ]
+  const nullableProcessRule: FieldRule = { key: 'process_id', nullableOnCreate: true, nullableOnUpdate: true }
+
+  if (segments.length === 1) {
+    if (method === 'get') {
+      const list = [...guestState.risks].sort(
+        (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+      )
+      return ok(config, list.map(withRiskOutput))
+    }
+    if (method === 'post') {
+      const title = requireNonEmptyString(hasOwn(body, 'title') ? body.title : undefined)
+      if (!title) {
+        return fail(config, 422, body.title === null ? 'title cannot be null' : 'El título es obligatorio')
+      }
+      const checked = validateCreateFields(body, [...rules, nullableProcessRule])
+      if (!checked.ok) return fail(config, 422, checked.detail)
+
+      let probability = 3
+      if (hasOwn(body, 'probability') && body.probability !== null) {
+        const parsed = requireIntRange(body.probability, 1, 5)
+        if (parsed === null) return fail(config, 422, 'La probabilidad debe estar entre 1 y 5')
+        probability = parsed
+      }
+      let impact = 3
+      if (hasOwn(body, 'impact') && body.impact !== null) {
+        const parsed = requireIntRange(body.impact, 1, 5)
+        if (parsed === null) return fail(config, 422, 'El impacto debe estar entre 1 y 5')
+        impact = parsed
+      }
+      let residualProbability: number | null = null
+      if (hasOwn(body, 'residual_probability') && body.residual_probability !== null) {
+        const parsed = requireIntRange(body.residual_probability, 1, 5)
+        if (parsed === null) return fail(config, 422, 'La probabilidad residual debe estar entre 1 y 5')
+        residualProbability = parsed
+      }
+      let residualImpact: number | null = null
+      if (hasOwn(body, 'residual_impact') && body.residual_impact !== null) {
+        const parsed = requireIntRange(body.residual_impact, 1, 5)
+        if (parsed === null) return fail(config, 422, 'El impacto residual debe estar entre 1 y 5')
+        residualImpact = parsed
+      }
+      if (checked.value.process_id !== undefined && checked.value.process_id !== null) {
+        if (!processExists(checked.value.process_id)) return fail(config, 404, 'Process not found')
+      }
+      const nowIso = new Date().toISOString()
+      const base: Omit<GuestRisk, 'inherent_score' | 'risk_level' | 'residual_score' | 'residual_level'> = {
+        id: guestId('risk'),
+        owner_id: GUEST_USER_ID,
+        title,
+        description: checked.value.description ?? null,
+        type: checked.value.type ?? 'riesgo',
+        category: checked.value.category ?? null,
+        process_id: checked.value.process_id ?? null,
+        probability,
+        impact,
+        mitigation: checked.value.mitigation ?? null,
+        residual_probability: residualProbability,
+        residual_impact: residualImpact,
+        responsible: checked.value.responsible ?? null,
+        due_date: checked.value.due_date ?? null,
+        status: checked.value.status ?? 'abierto',
+        created_at: nowIso,
+        updated_at: nowIso,
+      }
+      const risk: GuestRisk = { ...base, ...computeRiskComputed(base) }
+      guestState.risks.unshift(risk)
+      return ok(config, withRiskOutput(risk))
+    }
+  }
+
+  if (segments.length === 2) {
+    const id = segments[1]
+    const index = guestState.risks.findIndex((risk) => risk.id === id)
+    if (index === -1) return fail(config, 404, 'Risk not found')
+    const current = guestState.risks[index]
+    if (method === 'get') return ok(config, withRiskOutput(current))
+    if (method === 'put' || method === 'patch') {
+      const checked = validateUpdateFields(body, [...rules, nullableProcessRule])
+      if (!checked.ok) return fail(config, 422, checked.detail)
+      const updates = checked.value
+      if (hasOwn(body, 'title')) {
+        const title = requireNonEmptyString(body.title)
+        if (!title) return fail(config, 422, body.title === null ? 'title cannot be null' : 'El título es obligatorio')
+        updates.title = title
+      }
+      if (hasOwn(body, 'probability')) {
+        if (body.probability === null) return fail(config, 422, 'probability cannot be null')
+        const parsed = requireIntRange(body.probability, 1, 5)
+        if (parsed === null) return fail(config, 422, 'La probabilidad debe estar entre 1 y 5')
+        updates.probability = parsed
+      }
+      if (hasOwn(body, 'impact')) {
+        if (body.impact === null) return fail(config, 422, 'impact cannot be null')
+        const parsed = requireIntRange(body.impact, 1, 5)
+        if (parsed === null) return fail(config, 422, 'El impacto debe estar entre 1 y 5')
+        updates.impact = parsed
+      }
+      if (hasOwn(body, 'residual_probability') && body.residual_probability !== null) {
+        const parsed = requireIntRange(body.residual_probability, 1, 5)
+        if (parsed === null) return fail(config, 422, 'La probabilidad residual debe estar entre 1 y 5')
+        updates.residual_probability = parsed
+      }
+      if (hasOwn(body, 'residual_impact') && body.residual_impact !== null) {
+        const parsed = requireIntRange(body.residual_impact, 1, 5)
+        if (parsed === null) return fail(config, 422, 'El impacto residual debe estar entre 1 y 5')
+        updates.residual_impact = parsed
+      }
+      if (hasOwn(body, 'residual_probability') && body.residual_probability === null) {
+        updates.residual_probability = null
+      }
+      if (hasOwn(body, 'residual_impact') && body.residual_impact === null) {
+        updates.residual_impact = null
+      }
+      if (updates.process_id !== undefined && updates.process_id !== null) {
+        if (!processExists(updates.process_id)) return fail(config, 404, 'Process not found')
+      }
+      Object.assign(current, updates)
+      Object.assign(current, computeRiskComputed(current))
+      current.updated_at = new Date().toISOString()
+      return ok(config, withRiskOutput(current))
+    }
+    if (method === 'delete') {
+      guestState.risks.splice(index, 1)
+      return ok(config, { message: 'Deleted successfully' })
+    }
+  }
+  return null
+}
+
+function handleNonconformities(
+  config: InternalAxiosRequestConfig,
+  method: string,
+  segments: string[],
+  body: Record<string, any>
+): Promise<AxiosResponse> | AxiosResponse | null {
+  const rules: FieldRule[] = [
+    { key: 'source', nullableOnCreate: true, enumValues: NC_SOURCES },
+    { key: 'severity', nullableOnCreate: true, enumValues: NC_SEVERITIES },
+    { key: 'status', nullableOnCreate: true, enumValues: NC_STATUSES },
+    { key: 'description', nullableOnCreate: true, nullableOnUpdate: true },
+    { key: 'process_id', nullableOnCreate: true, nullableOnUpdate: true },
+    { key: 'audit_id', nullableOnCreate: true, nullableOnUpdate: true },
+    { key: 'root_cause_method', nullableOnCreate: true, nullableOnUpdate: true, enumValues: ROOT_CAUSE_METHODS },
+    { key: 'root_cause', nullableOnCreate: true, nullableOnUpdate: true },
+    { key: 'ishikawa_category', nullableOnCreate: true, nullableOnUpdate: true, enumValues: ISHIKAWA_CATEGORIES },
+    { key: 'corrective_action', nullableOnCreate: true, nullableOnUpdate: true },
+    { key: 'preventive_action', nullableOnCreate: true, nullableOnUpdate: true },
+    { key: 'responsible', nullableOnCreate: true, nullableOnUpdate: true },
+    { key: 'due_date', nullableOnCreate: true, nullableOnUpdate: true },
+    { key: 'verification_date', nullableOnCreate: true, nullableOnUpdate: true },
+    { key: 'effectiveness_check', nullableOnCreate: true, nullableOnUpdate: true },
+  ]
+
+  const parseFiveWhys = (value: unknown): string[] | null => {
+    if (value === null) return []
+    if (!Array.isArray(value)) return null
+    if (value.some((item) => typeof item !== 'string')) return null
+    return value.map((item) => String(item))
+  }
+
+  if (segments.length === 1) {
+    if (method === 'get') {
+      const list = [...guestState.nonconformities].sort(
+        (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+      )
+      return ok(config, clone(list))
+    }
+    if (method === 'post') {
+      const title = requireNonEmptyString(hasOwn(body, 'title') ? body.title : undefined)
+      if (!title) {
+        return fail(config, 422, body.title === null ? 'title cannot be null' : 'El título es obligatorio')
+      }
+      const checked = validateCreateFields(body, rules)
+      if (!checked.ok) return fail(config, 422, checked.detail)
+      let fiveWhys: string[] = []
+      if (hasOwn(body, 'five_whys')) {
+        const parsed = parseFiveWhys(body.five_whys)
+        if (parsed === null) return fail(config, 422, 'five_whys debe ser una lista de textos')
+        fiveWhys = parsed
+      }
+      if (checked.value.process_id !== undefined && checked.value.process_id !== null) {
+        if (!processExists(checked.value.process_id)) return fail(config, 404, 'Process not found')
+      }
+      if (checked.value.audit_id !== undefined && checked.value.audit_id !== null) {
+        if (!auditExists(checked.value.audit_id)) return fail(config, 404, 'Audit not found')
+      }
+      const nowIso = new Date().toISOString()
+      const status = checked.value.status ?? 'abierta'
+      const record: GuestNonconformity = {
+        id: guestId('nc'),
+        owner_id: GUEST_USER_ID,
+        title,
+        description: checked.value.description ?? null,
+        source: checked.value.source ?? 'otro',
+        severity: checked.value.severity ?? 'media',
+        status,
+        process_id: checked.value.process_id ?? null,
+        audit_id: checked.value.audit_id ?? null,
+        root_cause_method: checked.value.root_cause_method ?? null,
+        root_cause: checked.value.root_cause ?? null,
+        five_whys: fiveWhys,
+        ishikawa_category: checked.value.ishikawa_category ?? null,
+        corrective_action: checked.value.corrective_action ?? null,
+        preventive_action: checked.value.preventive_action ?? null,
+        responsible: checked.value.responsible ?? null,
+        due_date: checked.value.due_date ?? null,
+        verification_date: checked.value.verification_date ?? null,
+        effectiveness_check: checked.value.effectiveness_check ?? null,
+        closed_at: status === 'cerrada' ? nowIso : null,
+        created_at: nowIso,
+        updated_at: nowIso,
+      }
+      guestState.nonconformities.unshift(record)
+      return ok(config, clone(record))
+    }
+  }
+
+  if (segments.length === 2) {
+    const id = segments[1]
+    const index = guestState.nonconformities.findIndex((nc) => nc.id === id)
+    if (index === -1) return fail(config, 404, 'Nonconformity not found')
+    const current = guestState.nonconformities[index]
+    if (method === 'get') return ok(config, clone(current))
+    if (method === 'put' || method === 'patch') {
+      const checked = validateUpdateFields(body, rules)
+      if (!checked.ok) return fail(config, 422, checked.detail)
+      const updates = checked.value
+      if (hasOwn(body, 'title')) {
+        const title = requireNonEmptyString(body.title)
+        if (!title) return fail(config, 422, body.title === null ? 'title cannot be null' : 'El título es obligatorio')
+        updates.title = title
+      }
+      if (hasOwn(body, 'five_whys')) {
+        const parsed = parseFiveWhys(body.five_whys)
+        if (parsed === null) return fail(config, 422, 'five_whys debe ser una lista de textos')
+        updates.five_whys = parsed
+      }
+      if (updates.process_id !== undefined && updates.process_id !== null) {
+        if (!processExists(updates.process_id)) return fail(config, 404, 'Process not found')
+      }
+      if (updates.audit_id !== undefined && updates.audit_id !== null) {
+        if (!auditExists(updates.audit_id)) return fail(config, 404, 'Audit not found')
+      }
+      Object.assign(current, updates)
+      if (hasOwn(body, 'status')) {
+        if (current.status === 'cerrada') {
+          current.closed_at = current.closed_at || new Date().toISOString()
+        } else {
+          current.closed_at = null
+        }
+      }
+      current.updated_at = new Date().toISOString()
+      return ok(config, clone(current))
+    }
+    if (method === 'delete') {
+      guestState.nonconformities.splice(index, 1)
+      return ok(config, { message: 'Deleted successfully' })
+    }
+  }
+  return null
+}
+
+function compareAudits(a: GuestAudit, b: GuestAudit): number {
+  if (a.planned_date && b.planned_date) {
+    const diff = parseLocalDate(b.planned_date).getTime() - parseLocalDate(a.planned_date).getTime()
+    if (diff !== 0) return diff
+  } else if (a.planned_date && !b.planned_date) {
+    return 1
+  } else if (!a.planned_date && b.planned_date) {
+    return -1
+  }
+  return new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+}
+
+function handleAudits(
+  config: InternalAxiosRequestConfig,
+  method: string,
+  segments: string[],
+  body: Record<string, any>
+): Promise<AxiosResponse> | AxiosResponse | null {
+  const rules: FieldRule[] = [
+    { key: 'status', nullableOnCreate: true, enumValues: AUDIT_STATUSES },
+    { key: 'scope', nullableOnCreate: true, nullableOnUpdate: true },
+    { key: 'criteria', nullableOnCreate: true, nullableOnUpdate: true },
+    { key: 'auditor', nullableOnCreate: true, nullableOnUpdate: true },
+    { key: 'auditee', nullableOnCreate: true, nullableOnUpdate: true },
+    { key: 'planned_date', nullableOnCreate: true, nullableOnUpdate: true },
+    { key: 'conclusion', nullableOnCreate: true, nullableOnUpdate: true },
+  ]
+
+  if (segments.length === 1) {
+    if (method === 'get') {
+      const list = [...guestState.audits].sort(compareAudits)
+      return ok(config, clone(list))
+    }
+    if (method === 'post') {
+      const title = requireNonEmptyString(hasOwn(body, 'title') ? body.title : undefined)
+      if (!title) {
+        return fail(config, 422, body.title === null ? 'title cannot be null' : 'El título es obligatorio')
+      }
+      const checked = validateCreateFields(body, rules)
+      if (!checked.ok) return fail(config, 422, checked.detail)
+      const nowIso = new Date().toISOString()
+      const audit: GuestAudit = {
+        id: guestId('audit'),
+        owner_id: GUEST_USER_ID,
+        title,
+        scope: checked.value.scope ?? null,
+        criteria: checked.value.criteria ?? null,
+        auditor: checked.value.auditor ?? null,
+        auditee: checked.value.auditee ?? null,
+        planned_date: checked.value.planned_date ?? null,
+        status: checked.value.status ?? 'planificada',
+        conclusion: checked.value.conclusion ?? null,
+        created_at: nowIso,
+        updated_at: nowIso,
+      }
+      guestState.audits.unshift(audit)
+      return ok(config, clone(audit))
+    }
+  }
+
+  if (segments.length === 2) {
+    const id = segments[1]
+    const audit = guestState.audits.find((item) => item.id === id)
+    if (!audit) return fail(config, 404, 'Audit not found')
+    if (method === 'get') return ok(config, clone(audit))
+    if (method === 'put' || method === 'patch') {
+      const checked = validateUpdateFields(body, rules)
+      if (!checked.ok) return fail(config, 422, checked.detail)
+      const updates = checked.value
+      if (hasOwn(body, 'title')) {
+        const title = requireNonEmptyString(body.title)
+        if (!title) return fail(config, 422, body.title === null ? 'title cannot be null' : 'El título es obligatorio')
+        updates.title = title
+      }
+      Object.assign(audit, updates)
+      audit.updated_at = new Date().toISOString()
+      return ok(config, clone(audit))
+    }
+    if (method === 'delete') {
+      guestState.auditFindings = guestState.auditFindings.filter((finding) => finding.audit_id !== id)
+      guestState.audits = guestState.audits.filter((item) => item.id !== id)
+      return ok(config, { message: 'Deleted successfully' })
+    }
+  }
+
+  if (segments.length === 3 && segments[2] === 'findings') {
+    const auditId = segments[1]
+    if (!auditExists(auditId)) return fail(config, 404, 'Audit not found')
+    if (method === 'get') {
+      const list = guestState.auditFindings
+        .filter((finding) => finding.audit_id === auditId)
+        .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+      return ok(config, clone(list))
+    }
+    if (method === 'post') {
+      const description = requireNonEmptyString(hasOwn(body, 'description') ? body.description : undefined)
+      if (!description) {
+        return fail(config, 422, body.description === null ? 'description cannot be null' : 'La descripción es obligatoria')
+      }
+      const checked = validateCreateFields(body, [
+        { key: 'finding_type', nullableOnCreate: true, enumValues: FINDING_TYPES },
+        { key: 'severity', nullableOnCreate: true, enumValues: NC_SEVERITIES },
+        { key: 'status', nullableOnCreate: true, enumValues: FINDING_STATUSES },
+        { key: 'aspect', nullableOnCreate: true },
+        { key: 'evidence', nullableOnCreate: true },
+        { key: 'nonconformity_id', nullableOnCreate: true },
+      ])
+      if (!checked.ok) return fail(config, 422, checked.detail)
+      if (checked.value.nonconformity_id !== undefined && checked.value.nonconformity_id !== null) {
+        if (!nonconformityExists(checked.value.nonconformity_id)) {
+          return fail(config, 404, 'Nonconformity not found')
+        }
+      }
+      const nowIso = new Date().toISOString()
+      const finding: GuestAuditFinding = {
+        id: guestId('finding'),
+        owner_id: GUEST_USER_ID,
+        audit_id: auditId,
+        aspect: checked.value.aspect ?? null,
+        finding_type: checked.value.finding_type ?? 'observacion',
+        severity: checked.value.severity ?? 'media',
+        description,
+        evidence: checked.value.evidence ?? null,
+        status: checked.value.status ?? 'abierto',
+        nonconformity_id: checked.value.nonconformity_id ?? null,
+        created_at: nowIso,
+        updated_at: nowIso,
+      }
+      guestState.auditFindings.unshift(finding)
+      return ok(config, clone(finding))
+    }
+  }
+  return null
+}
+
+function handleAuditFindings(
+  config: InternalAxiosRequestConfig,
+  method: string,
+  segments: string[],
+  body: Record<string, any>
+): Promise<AxiosResponse> | AxiosResponse | null {
+  if (segments.length !== 2) return null
+  const id = segments[1]
+  const index = guestState.auditFindings.findIndex((finding) => finding.id === id)
+  if (index === -1) return fail(config, 404, 'Audit finding not found')
+  const current = guestState.auditFindings[index]
+  if (method === 'get') return ok(config, clone(current))
+  if (method === 'put' || method === 'patch') {
+    const checked = validateUpdateFields(body, [
+      { key: 'finding_type', enumValues: FINDING_TYPES },
+      { key: 'severity', enumValues: NC_SEVERITIES },
+      { key: 'status', enumValues: FINDING_STATUSES },
+      { key: 'aspect', nullableOnUpdate: true },
+      { key: 'evidence', nullableOnUpdate: true },
+      { key: 'nonconformity_id', nullableOnUpdate: true },
+    ])
+    if (!checked.ok) return fail(config, 422, checked.detail)
+    const updates = checked.value
+    if (hasOwn(body, 'description')) {
+      const description = requireNonEmptyString(body.description)
+      if (!description) {
+        return fail(config, 422, body.description === null ? 'description cannot be null' : 'La descripción es obligatoria')
+      }
+      updates.description = description
+    }
+    if (updates.nonconformity_id !== undefined && updates.nonconformity_id !== null) {
+      if (!nonconformityExists(updates.nonconformity_id)) {
+        return fail(config, 404, 'Nonconformity not found')
+      }
+    }
+    Object.assign(current, updates)
+    current.updated_at = new Date().toISOString()
+    return ok(config, clone(current))
+  }
+  if (method === 'delete') {
+    guestState.auditFindings.splice(index, 1)
+    return ok(config, { message: 'Deleted successfully' })
+  }
+  return null
+}
+
+function compareDocuments(a: GuestDocument, b: GuestDocument): number {
+  if (a.code !== b.code) return a.code < b.code ? -1 : 1
+  return new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+}
+
+function obsoleteOtherVersions(ownerId: string, code: string, excludeId: string | null, nowIso: string): void {
+  for (const doc of guestState.documents) {
+    if (doc.owner_id === ownerId && doc.code === code && doc.id !== excludeId) {
+      doc.status = 'obsoleto'
+      doc.updated_at = nowIso
+    }
+  }
+}
+
+function handleDocuments(
+  config: InternalAxiosRequestConfig,
+  method: string,
+  segments: string[],
+  body: Record<string, any>
+): Promise<AxiosResponse> | AxiosResponse | null {
+  const baseRules: FieldRule[] = [
+    { key: 'doc_type', enumValues: DOC_TYPES },
+    { key: 'status', enumValues: DOC_STATUSES },
+    { key: 'aspect', nullableOnCreate: true, nullableOnUpdate: true },
+    { key: 'process_id', nullableOnCreate: true, nullableOnUpdate: true },
+    { key: 'description', nullableOnCreate: true, nullableOnUpdate: true },
+    { key: 'content', nullableOnCreate: true, nullableOnUpdate: true },
+    { key: 'file_url', nullableOnCreate: true, nullableOnUpdate: true },
+    { key: 'approved_by', nullableOnCreate: true, nullableOnUpdate: true },
+    { key: 'review_date', nullableOnCreate: true, nullableOnUpdate: true },
+  ]
+
+  if (segments.length === 1) {
+    if (method === 'get') {
+      const list = [...guestState.documents].sort(compareDocuments)
+      return ok(config, clone(list))
+    }
+    if (method === 'post') {
+      const code = requireNonEmptyString(hasOwn(body, 'code') ? body.code : undefined)
+      if (!code) return fail(config, 422, body.code === null ? 'code cannot be null' : 'El código es obligatorio')
+      const title = requireNonEmptyString(hasOwn(body, 'title') ? body.title : undefined)
+      if (!title) return fail(config, 422, body.title === null ? 'title cannot be null' : 'El título es obligatorio')
+      let version = '1.0'
+      if (hasOwn(body, 'version')) {
+        if (body.version === null) return fail(config, 422, 'version cannot be null')
+        const parsed = requireNonEmptyString(body.version)
+        if (!parsed) return fail(config, 422, 'La versión es obligatoria')
+        version = parsed
+      }
+      const checked = validateCreateFields(body, baseRules)
+      if (!checked.ok) return fail(config, 422, checked.detail)
+      if (checked.value.process_id !== undefined && checked.value.process_id !== null) {
+        if (!processExists(checked.value.process_id)) return fail(config, 404, 'Process not found')
+      }
+      const nowIso = new Date().toISOString()
+      const status: GuestDocument['status'] = checked.value.status ?? 'borrador'
+      const document: GuestDocument = {
+        id: guestId('document'),
+        owner_id: GUEST_USER_ID,
+        code,
+        title,
+        doc_type: checked.value.doc_type ?? 'procedimiento',
+        aspect: checked.value.aspect ?? null,
+        process_id: checked.value.process_id ?? null,
+        version,
+        status,
+        description: checked.value.description ?? null,
+        content: checked.value.content ?? null,
+        file_url: checked.value.file_url ?? null,
+        approved_by: checked.value.approved_by ?? null,
+        approved_at: status === 'vigente' ? nowIso : null,
+        review_date: checked.value.review_date ?? null,
+        created_at: nowIso,
+        updated_at: nowIso,
+      }
+      if (status === 'vigente') {
+        obsoleteOtherVersions(document.owner_id, document.code, document.id, nowIso)
+      }
+      guestState.documents.unshift(document)
+      return ok(config, clone(document))
+    }
+  }
+
+  if (segments.length === 3 && segments[2] === 'new-version' && method === 'post') {
+    const id = segments[1]
+    const source = guestState.documents.find((doc) => doc.id === id)
+    if (!source) return fail(config, 404, 'Document not found')
+    const match = /^(\d+)\.(\d+)$/.exec(source.version)
+    const nextVersion = match ? `${match[1]}.${Number(match[2]) + 1}` : `${source.version}.1`
+    const nowIso = new Date().toISOString()
+    const cloneDoc: GuestDocument = {
+      id: guestId('document'),
+      owner_id: source.owner_id,
+      code: source.code,
+      title: source.title,
+      doc_type: source.doc_type,
+      aspect: source.aspect,
+      process_id: source.process_id,
+      version: nextVersion,
+      status: 'borrador',
+      description: source.description,
+      content: source.content,
+      file_url: source.file_url,
+      approved_by: null,
+      approved_at: null,
+      review_date: null,
+      created_at: nowIso,
+      updated_at: nowIso,
+    }
+    source.status = 'obsoleto'
+    source.updated_at = nowIso
+    guestState.documents.unshift(cloneDoc)
+    return ok(config, clone(cloneDoc))
+  }
+
+  if (segments.length === 2) {
+    const id = segments[1]
+    const document = guestState.documents.find((doc) => doc.id === id)
+    if (!document) return fail(config, 404, 'Document not found')
+    if (method === 'get') return ok(config, clone(document))
+    if (method === 'put' || method === 'patch') {
+      const checked = validateUpdateFields(body, baseRules)
+      if (!checked.ok) return fail(config, 422, checked.detail)
+      const updates = checked.value
+      if (hasOwn(body, 'code')) {
+        const code = requireNonEmptyString(body.code)
+        if (!code) return fail(config, 422, body.code === null ? 'code cannot be null' : 'El código es obligatorio')
+        updates.code = code
+      }
+      if (hasOwn(body, 'title')) {
+        const title = requireNonEmptyString(body.title)
+        if (!title) return fail(config, 422, body.title === null ? 'title cannot be null' : 'El título es obligatorio')
+        updates.title = title
+      }
+      if (hasOwn(body, 'version')) {
+        if (body.version === null) return fail(config, 422, 'version cannot be null')
+        const parsed = requireNonEmptyString(body.version)
+        if (!parsed) return fail(config, 422, 'La versión es obligatoria')
+        updates.version = parsed
+      }
+      if (updates.process_id !== undefined && updates.process_id !== null) {
+        if (!processExists(updates.process_id)) return fail(config, 404, 'Process not found')
+      }
+      Object.assign(document, updates)
+      document.updated_at = new Date().toISOString()
+      if (hasOwn(body, 'status')) {
+        if (document.status === 'vigente') {
+          document.approved_at = document.approved_at || document.updated_at
+          obsoleteOtherVersions(document.owner_id, document.code, document.id, document.updated_at)
+        } else if (document.status === 'borrador' || document.status === 'en_revision') {
+          document.approved_at = null
+        }
+      }
+      return ok(config, clone(document))
+    }
+    if (method === 'delete') {
+      guestState.documents = guestState.documents.filter((doc) => doc.id !== id)
+      return ok(config, { message: 'Deleted successfully' })
+    }
+  }
+  return null
+}
+
+function handleSuppliers(
+  config: InternalAxiosRequestConfig,
+  method: string,
+  segments: string[],
+  body: Record<string, any>
+): Promise<AxiosResponse> | AxiosResponse | null {
+  const rules: FieldRule[] = [
+    { key: 'status', nullableOnCreate: true, enumValues: SUPPLIER_STATUSES },
+    { key: 'category', nullableOnCreate: true, nullableOnUpdate: true },
+    { key: 'contact', nullableOnCreate: true, nullableOnUpdate: true },
+    { key: 'evaluation_date', nullableOnCreate: true, nullableOnUpdate: true },
+    { key: 'next_evaluation_date', nullableOnCreate: true, nullableOnUpdate: true },
+    { key: 'observations', nullableOnCreate: true, nullableOnUpdate: true },
+  ]
+  const scoreKeys = ['quality_score', 'delivery_score', 'price_score', 'compliance_score'] as const
+
+  if (segments.length === 1) {
+    if (method === 'get') {
+      const list = [...guestState.suppliers].sort((a, b) => a.name.localeCompare(b.name))
+      return ok(config, list.map(withSupplierOutput))
+    }
+    if (method === 'post') {
+      const name = requireNonEmptyString(hasOwn(body, 'name') ? body.name : undefined)
+      if (!name) return fail(config, 422, body.name === null ? 'name cannot be null' : 'El nombre es obligatorio')
+      const checked = validateCreateFields(body, rules)
+      if (!checked.ok) return fail(config, 422, checked.detail)
+      const scores: Record<string, number> = {}
+      for (const key of scoreKeys) {
+        if (!hasOwn(body, key) || body[key] === null) {
+          scores[key] = 3
+          continue
+        }
+        const parsed = requireIntRange(body[key], 1, 5)
+        if (parsed === null) return fail(config, 422, 'La puntuación debe estar entre 1 y 5')
+        scores[key] = parsed
+      }
+      const nowIso = new Date().toISOString()
+      const base = {
+        id: guestId('supplier'),
+        owner_id: GUEST_USER_ID,
+        name,
+        category: checked.value.category ?? null,
+        contact: checked.value.contact ?? null,
+        quality_score: scores.quality_score,
+        delivery_score: scores.delivery_score,
+        price_score: scores.price_score,
+        compliance_score: scores.compliance_score,
+        status: (checked.value.status ?? 'en_evaluacion') as GuestSupplier['status'],
+        evaluation_date: checked.value.evaluation_date ?? null,
+        next_evaluation_date: checked.value.next_evaluation_date ?? null,
+        observations: checked.value.observations ?? null,
+        created_at: nowIso,
+        updated_at: nowIso,
+      }
+      const supplier: GuestSupplier = { ...base, ...computeSupplierComputed(base) }
+      guestState.suppliers.unshift(supplier)
+      return ok(config, withSupplierOutput(supplier))
+    }
+  }
+
+  if (segments.length === 2) {
+    const id = segments[1]
+    const index = guestState.suppliers.findIndex((supplier) => supplier.id === id)
+    if (index === -1) return fail(config, 404, 'Supplier not found')
+    const current = guestState.suppliers[index]
+    if (method === 'get') return ok(config, withSupplierOutput(current))
+    if (method === 'put' || method === 'patch') {
+      const checked = validateUpdateFields(body, rules)
+      if (!checked.ok) return fail(config, 422, checked.detail)
+      const updates = checked.value
+      if (hasOwn(body, 'name')) {
+        const name = requireNonEmptyString(body.name)
+        if (!name) return fail(config, 422, body.name === null ? 'name cannot be null' : 'El nombre es obligatorio')
+        updates.name = name
+      }
+      for (const key of scoreKeys) {
+        if (!hasOwn(body, key)) continue
+        if (body[key] === null) return fail(config, 422, `${key} cannot be null`)
+        const parsed = requireIntRange(body[key], 1, 5)
+        if (parsed === null) return fail(config, 422, 'La puntuación debe estar entre 1 y 5')
+        updates[key] = parsed
+      }
+      Object.assign(current, updates)
+      Object.assign(current, computeSupplierComputed(current))
+      current.updated_at = new Date().toISOString()
+      return ok(config, withSupplierOutput(current))
+    }
+    if (method === 'delete') {
+      guestState.suppliers.splice(index, 1)
+      return ok(config, { message: 'Deleted successfully' })
+    }
+  }
+  return null
 }
 
 export async function guestAdapter(config: InternalAxiosRequestConfig): Promise<AxiosResponse> {
@@ -427,6 +1270,40 @@ export async function guestAdapter(config: InternalAxiosRequestConfig): Promise<
         return ok(config, { message: 'Deleted successfully' })
       }
     }
+  }
+
+  // Risks & Opportunities (S1)
+  if (segments[0] === 'risks') {
+    const handled = handleRisks(config, method, segments, body)
+    if (handled) return handled
+  }
+
+  // Nonconformities & CAPA (S2)
+  if (segments[0] === 'nonconformities') {
+    const handled = handleNonconformities(config, method, segments, body)
+    if (handled) return handled
+  }
+
+  // Internal audits & findings (S3)
+  if (segments[0] === 'audits') {
+    const handled = handleAudits(config, method, segments, body)
+    if (handled) return handled
+  }
+  if (segments[0] === 'audit-findings') {
+    const handled = handleAuditFindings(config, method, segments, body)
+    if (handled) return handled
+  }
+
+  // Document control (S4)
+  if (segments[0] === 'documents') {
+    const handled = handleDocuments(config, method, segments, body)
+    if (handled) return handled
+  }
+
+  // Suppliers (S5)
+  if (segments[0] === 'suppliers') {
+    const handled = handleSuppliers(config, method, segments, body)
+    if (handled) return handled
   }
 
   // ISO 9001 referential compliance (S5)

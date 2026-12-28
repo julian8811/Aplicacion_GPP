@@ -6,7 +6,21 @@ import { useQuery } from '@tanstack/react-query'
 import { useActionPlans } from '@/hooks/useApi'
 import { useActionPlanStats } from '@/hooks/useActionPlanStats'
 import { useProcesses } from '@/hooks/useProcesses'
-import { ClipboardList, Eye, PlusCircle } from 'lucide-react'
+import { useNonconformities } from '@/hooks/useNonconformities'
+import { useRisks } from '@/hooks/useRisks'
+import { useAudits } from '@/hooks/useAudits'
+import { useDocuments } from '@/hooks/useDocuments'
+import { useSuppliers } from '@/hooks/useSuppliers'
+import {
+  ClipboardList,
+  Eye,
+  PlusCircle,
+  ClipboardX,
+  ShieldAlert,
+  ClipboardCheck,
+  FileText,
+  Truck,
+} from 'lucide-react'
 import { formatDate, formatShortDate, parseLocalDate } from '@/lib/utils'
 import { Skeleton } from '@/components/shared/Skeleton'
 import { BRAND } from '@/lib/brand'
@@ -69,6 +83,11 @@ export function DashboardPage() {
   const { data: stats } = useActionPlanStats()
   const { data: plans } = useActionPlans()
   const { data: processes } = useProcesses()
+  const { data: nonconformities, isLoading: ncLoading } = useNonconformities()
+  const { data: risks, isLoading: risksLoading } = useRisks()
+  const { data: audits, isLoading: auditsLoading } = useAudits()
+  const { data: documents, isLoading: documentsLoading } = useDocuments()
+  const { data: suppliers, isLoading: suppliersLoading } = useSuppliers()
 
   const latestEval = evaluations?.[0]
 
@@ -117,6 +136,51 @@ export function DashboardPage() {
       value: Math.max(0, Math.min(100, Math.round(Number(value) || 0))),
     }))
   })()
+
+  const managementMetrics = [
+    {
+      to: '/nonconformities',
+      label: 'No conformidades abiertas',
+      value: (nonconformities || []).filter((nc) => nc.status !== 'cerrada').length,
+      icon: ClipboardX,
+      tone: 'bg-[#FDF0EF] text-error',
+    },
+    {
+      to: '/risks',
+      label: 'Riesgos altos o críticos abiertos',
+      value: (risks || []).filter(
+        (risk) =>
+          (risk.risk_level === 'critico' || risk.risk_level === 'alto') &&
+          risk.status !== 'cerrado' &&
+          risk.status !== 'mitigado'
+      ).length,
+      icon: ShieldAlert,
+      tone: 'bg-colmayor-orange-50 text-[#9A540E]',
+    },
+    {
+      to: '/audits',
+      label: 'Auditorías activas',
+      value: (audits || []).filter((audit) => audit.status !== 'completada').length,
+      icon: ClipboardCheck,
+      tone: 'bg-colmayor-navy-50 text-colmayor-navy-700',
+    },
+    {
+      to: '/documents',
+      label: 'Documentos vigentes',
+      value: (documents || []).filter((doc) => doc.status === 'vigente').length,
+      icon: FileText,
+      tone: 'bg-colmayor-teal-50 text-colmayor-teal-800',
+    },
+    {
+      to: '/suppliers',
+      label: 'Proveedores homologados',
+      value: (suppliers || []).filter((supplier) => supplier.status === 'homologado').length,
+      icon: Truck,
+      tone: 'bg-colmayor-yellow-50 text-[#8A5A06]',
+    },
+  ]
+  const managementLoading =
+    ncLoading || risksLoading || auditsLoading || documentsLoading || suppliersLoading
 
   const processList = processes || []
   const processCriticality = {
@@ -279,6 +343,40 @@ export function DashboardPage() {
             </div>
           </div>
         </div>
+
+        {/* Management system summary */}
+        <section className="col-span-1 rounded-[20px] border border-colmayor-navy/[0.07] bg-white p-7 shadow-[0_12px_30px_-24px_rgba(23,33,57,0.28)] xl:col-span-12">
+          <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 className="text-lg font-semibold tracking-[-0.01em]">Sistema de gestión</h3>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Resumen del estado de riesgos, no conformidades, auditorías, documentos y proveedores.
+              </p>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+            {managementMetrics.map((metric) => {
+              const Icon = metric.icon
+              return (
+                <Link
+                  key={metric.to}
+                  to={metric.to}
+                  className="group flex items-center gap-4 rounded-[16px] border border-colmayor-navy/[0.06] bg-[#F8FAF9] p-4 transition-colors hover:border-colmayor-teal-200 hover:bg-colmayor-teal-50/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-colmayor-teal"
+                >
+                  <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${metric.tone}`}>
+                    <Icon className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <Skeleton isLoading={managementLoading} className="h-7 w-10">
+                      <p className="text-2xl font-bold leading-none tracking-[-0.03em]">{metric.value}</p>
+                    </Skeleton>
+                    <p className="mt-1 text-xs leading-snug text-muted-foreground">{metric.label}</p>
+                  </div>
+                </Link>
+              )
+            })}
+          </div>
+        </section>
 
         {/* Recent evaluations */}
         <section className="col-span-1 rounded-[20px] border border-colmayor-navy/[0.07] bg-white p-7 shadow-[0_12px_30px_-24px_rgba(23,33,57,0.28)] xl:col-span-4">

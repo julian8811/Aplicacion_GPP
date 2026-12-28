@@ -275,6 +275,183 @@ export interface GuestNotificationPreferences {
   marketing: boolean
 }
 
+export interface GuestRisk {
+  id: string
+  owner_id: string
+  title: string
+  description: string | null
+  type: 'riesgo' | 'oportunidad'
+  category: string | null
+  process_id: string | null
+  probability: number
+  impact: number
+  mitigation: string | null
+  residual_probability: number | null
+  residual_impact: number | null
+  responsible: string | null
+  due_date: string | null
+  status: 'abierto' | 'en_tratamiento' | 'mitigado' | 'cerrado'
+  inherent_score: number
+  risk_level: 'critico' | 'alto' | 'medio' | 'bajo'
+  residual_score: number | null
+  residual_level: 'critico' | 'alto' | 'medio' | 'bajo' | null
+  created_at: string
+  updated_at: string
+}
+
+export interface GuestNonconformity {
+  id: string
+  owner_id: string
+  title: string
+  description: string | null
+  source: 'auditoria' | 'queja' | 'autoevaluacion' | 'indicador' | 'proveedor' | 'otro'
+  severity: 'alta' | 'media' | 'baja'
+  status: 'abierta' | 'en_analisis' | 'en_accion' | 'cerrada'
+  process_id: string | null
+  audit_id: string | null
+  root_cause_method: '5_porques' | 'ishikawa' | 'otro' | null
+  root_cause: string | null
+  five_whys: string[]
+  ishikawa_category: 'mano_de_obra' | 'metodo' | 'maquina' | 'material' | 'medicion' | 'medio_ambiente' | null
+  corrective_action: string | null
+  preventive_action: string | null
+  responsible: string | null
+  due_date: string | null
+  verification_date: string | null
+  effectiveness_check: string | null
+  closed_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface GuestAudit {
+  id: string
+  owner_id: string
+  title: string
+  scope: string | null
+  criteria: string | null
+  auditor: string | null
+  auditee: string | null
+  planned_date: string | null
+  status: 'planificada' | 'en_curso' | 'completada'
+  conclusion: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface GuestAuditFinding {
+  id: string
+  owner_id: string
+  audit_id: string
+  aspect: string | null
+  finding_type: 'conformidad' | 'no_conformidad' | 'observacion' | 'oportunidad'
+  severity: 'alta' | 'media' | 'baja'
+  description: string
+  evidence: string | null
+  status: 'abierto' | 'en_tratamiento' | 'cerrado'
+  nonconformity_id: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface GuestDocument {
+  id: string
+  owner_id: string
+  code: string
+  title: string
+  doc_type: 'procedimiento' | 'politica' | 'formato' | 'registro' | 'instructivo'
+  aspect: string | null
+  process_id: string | null
+  version: string
+  status: 'borrador' | 'en_revision' | 'vigente' | 'obsoleto'
+  description: string | null
+  content: string | null
+  file_url: string | null
+  approved_by: string | null
+  approved_at: string | null
+  review_date: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface GuestSupplier {
+  id: string
+  owner_id: string
+  name: string
+  category: string | null
+  contact: string | null
+  quality_score: number
+  delivery_score: number
+  price_score: number
+  compliance_score: number
+  status: 'homologado' | 'en_evaluacion' | 'rechazado' | 'suspendido'
+  evaluation_date: string | null
+  next_evaluation_date: string | null
+  observations: string | null
+  overall_score: number
+  performance_pct: number
+  created_at: string
+  updated_at: string
+}
+
+export type RiskLevelValue = 'critico' | 'alto' | 'medio' | 'bajo'
+
+export function riskLevelForScore(score: number): RiskLevelValue {
+  if (score >= 16) return 'critico'
+  if (score >= 9) return 'alto'
+  if (score >= 5) return 'medio'
+  return 'bajo'
+}
+
+export function computeRiskComputed(risk: {
+  probability: number
+  impact: number
+  residual_probability: number | null
+  residual_impact: number | null
+}) {
+  const inherent = risk.probability * risk.impact
+  const hasResidual =
+    risk.residual_probability !== null &&
+    risk.residual_probability !== undefined &&
+    risk.residual_impact !== null &&
+    risk.residual_impact !== undefined
+  const residual = hasResidual
+    ? (risk.residual_probability as number) * (risk.residual_impact as number)
+    : null
+  return {
+    inherent_score: inherent,
+    risk_level: riskLevelForScore(inherent),
+    residual_score: residual,
+    residual_level: residual === null ? null : riskLevelForScore(residual),
+  }
+}
+
+// Supplier scores use decimal ROUND_HALF_UP to 1 decimal (matches backend Decimal
+// quantize ROUND_HALF_UP), unlike the banker's-rounding maturity/standards helper.
+export function roundHalfUp1(value: number): number {
+  if (!Number.isFinite(value)) return value
+  return Math.floor(value * 10 + 0.5) / 10
+}
+
+export function computeSupplierComputed(supplier: {
+  quality_score: number
+  delivery_score: number
+  price_score: number
+  compliance_score: number
+}) {
+  const average =
+    (supplier.quality_score +
+      supplier.delivery_score +
+      supplier.price_score +
+      supplier.compliance_score) /
+    4
+  const overall = roundHalfUp1(average)
+  return {
+    overall_score: overall,
+    performance_pct: roundHalfUp1(overall * 20),
+  }
+}
+
 export interface GuestState {
   profile: GuestProfile
   notificationPreferences: GuestNotificationPreferences
@@ -284,6 +461,12 @@ export interface GuestState {
   templates: GuestTemplate[]
   schedules: GuestSchedule[]
   benchmarks: GuestBenchmark[]
+  risks: GuestRisk[]
+  nonconformities: GuestNonconformity[]
+  audits: GuestAudit[]
+  auditFindings: GuestAuditFinding[]
+  documents: GuestDocument[]
+  suppliers: GuestSupplier[]
 }
 
 const RECOMENDACIONES: Record<string, Record<string, string>> = {
@@ -364,7 +547,7 @@ const MATURITY_TOP_NEXT_ACTION =
 
 // Round to one decimal using the same binary-double, ties-to-even semantics as
 // Python's round(value, 1), so guest mode matches backend/app/*.py exactly.
-function round1(value: number): number {
+export function round1(value: number): number {
   if (!Number.isFinite(value)) return value
   const sign = value < 0 ? -1 : 1
   const abs = Math.abs(value)
@@ -856,6 +1039,561 @@ function createInitialState(): GuestState {
     updated_at: nowIso,
   }
 
+  const isoAgo = (days: number) => new Date(today.getTime() - days * 86400000).toISOString()
+
+  const riskSeed = (
+    input: Omit<GuestRisk, 'owner_id' | 'created_at' | 'updated_at' | 'inherent_score' | 'risk_level' | 'residual_score' | 'residual_level'>,
+    daysAgo: number
+  ): GuestRisk => ({
+    ...input,
+    owner_id: GUEST_USER_ID,
+    ...computeRiskComputed(input),
+    created_at: isoAgo(daysAgo),
+    updated_at: isoAgo(daysAgo),
+  })
+
+  const risks: GuestRisk[] = [
+    riskSeed(
+      {
+        id: 'guest-risk-1',
+        title: 'Rotación del personal de cocina en temporada alta',
+        description: 'La alta rotación durante los picos de demanda incrementa el riesgo de errores en la preparación de alimentos.',
+        type: 'riesgo',
+        category: 'Talento humano',
+        process_id: 'guest-process-2',
+        probability: 4,
+        impact: 4,
+        mitigation: 'Plan de incentivos y programa de inducción acelerada para nuevos colaboradores.',
+        residual_probability: 3,
+        residual_impact: 2,
+        responsible: 'Coordinación de talento humano',
+        due_date: toLocalDateString(daysOffset(10)),
+        status: 'en_tratamiento',
+      },
+      1
+    ),
+    riskSeed(
+      {
+        id: 'guest-risk-2',
+        title: 'Falla de la cadena de frío en almacenamiento',
+        description: 'Cortes de energía o fallas del equipo de refrigeración pueden afectar materias primas perecederas.',
+        type: 'riesgo',
+        category: 'Operación',
+        process_id: 'guest-process-3',
+        probability: 3,
+        impact: 5,
+        mitigation: 'Mantenimiento preventivo de refrigeradores y plan de contingencia con planta de respaldo.',
+        residual_probability: null,
+        residual_impact: null,
+        responsible: 'Jefe de producción',
+        due_date: toLocalDateString(daysOffset(20)),
+        status: 'abierto',
+      },
+      2
+    ),
+    riskSeed(
+      {
+        id: 'guest-risk-3',
+        title: 'Incumplimiento de proveedores críticos',
+        description: 'Retrasos o entregas incompletas de materias primas críticas por parte de proveedores no homologados.',
+        type: 'riesgo',
+        category: 'Compras',
+        process_id: null,
+        probability: 2,
+        impact: 3,
+        mitigation: 'Evaluación periódica de proveedores y desarrollo de proveedores alternos.',
+        residual_probability: 1,
+        residual_impact: 2,
+        responsible: 'Coordinación de compras',
+        due_date: toLocalDateString(daysOffset(-5)),
+        status: 'mitigado',
+      },
+      4
+    ),
+    riskSeed(
+      {
+        id: 'guest-risk-4',
+        title: 'Retraso en entregas por congestión vial',
+        description: 'El tráfico en horas pico puede retrasar la distribución de productos a los clientes.',
+        type: 'riesgo',
+        category: 'Logística',
+        process_id: 'guest-process-4',
+        probability: 3,
+        impact: 3,
+        mitigation: 'Planificación de rutas alternas y franjas horarias de despacho ampliadas.',
+        residual_probability: 2,
+        residual_impact: 2,
+        responsible: 'Coordinador logístico',
+        due_date: toLocalDateString(daysOffset(-15)),
+        status: 'cerrado',
+      },
+      6
+    ),
+    riskSeed(
+      {
+        id: 'guest-risk-5',
+        title: 'Digitalización de registros de producción',
+        description: 'Implementar formatos digitales reduce tiempos de respuesta y mejora la trazabilidad.',
+        type: 'oportunidad',
+        category: 'Mejora continua',
+        process_id: 'guest-process-3',
+        probability: 3,
+        impact: 4,
+        mitigation: 'Piloto con tabletas en la línea principal y capacitación al equipo operativo.',
+        residual_probability: 4,
+        residual_impact: 4,
+        responsible: 'Jefe de producción',
+        due_date: toLocalDateString(daysOffset(30)),
+        status: 'abierto',
+      },
+      3
+    ),
+    riskSeed(
+      {
+        id: 'guest-risk-6',
+        title: 'Observaciones sanitarias en visita de inspección',
+        description: 'Posibles hallazgos en la inspección sanitaria por registros de limpieza incompletos.',
+        type: 'riesgo',
+        category: 'Cumplimiento',
+        process_id: 'guest-process-3',
+        probability: 2,
+        impact: 2,
+        mitigation: 'Listas de verificación diarias de limpieza y auditorías internas mensuales.',
+        residual_probability: null,
+        residual_impact: null,
+        responsible: 'Área de calidad',
+        due_date: null,
+        status: 'abierto',
+      },
+      8
+    ),
+  ]
+
+  const audits: GuestAudit[] = [
+    {
+      id: 'guest-audit-1',
+      owner_id: GUEST_USER_ID,
+      title: 'Auditoría interna de procesos operativos',
+      scope: 'Control de producción y logística externa',
+      criteria: 'ISO 9001:2015 · Requisitos internos del sistema de gestión',
+      auditor: 'María Fernanda Gómez',
+      auditee: 'Jefe de producción',
+      planned_date: toLocalDateString(daysOffset(-10)),
+      status: 'completada',
+      conclusion: 'Se evidencian oportunidades de mejora en registros de temperatura y control de entregas.',
+      created_at: isoAgo(20),
+      updated_at: isoAgo(9),
+    },
+    {
+      id: 'guest-audit-2',
+      owner_id: GUEST_USER_ID,
+      title: 'Auditoría interna de gestión administrativa',
+      scope: 'Planeación estratégica y gestión del talento humano',
+      criteria: 'ISO 9001:2015 · Requisitos internos del sistema de gestión',
+      auditor: 'Carlos Andrés Restrepo',
+      auditee: 'Gerencia general',
+      planned_date: toLocalDateString(daysOffset(7)),
+      status: 'planificada',
+      conclusion: null,
+      created_at: isoAgo(5),
+      updated_at: isoAgo(5),
+    },
+    {
+      id: 'guest-audit-3',
+      owner_id: GUEST_USER_ID,
+      title: 'Auditoría de seguimiento a proveedores',
+      scope: 'Proceso de compras y evaluación de proveedores',
+      criteria: 'Procedimiento interno de selección y evaluación de proveedores',
+      auditor: 'Laura Patricia Muñoz',
+      auditee: 'Coordinación de compras',
+      planned_date: toLocalDateString(daysOffset(0)),
+      status: 'en_curso',
+      conclusion: null,
+      created_at: isoAgo(2),
+      updated_at: isoAgo(0),
+    },
+  ]
+
+  const nonconformities: GuestNonconformity[] = [
+    {
+      id: 'guest-nc-1',
+      owner_id: GUEST_USER_ID,
+      title: 'Falta de registro de temperaturas en línea de producción',
+      description: 'Durante la auditoría se identificó que no se registraron las temperaturas de cocción en dos turnos de la semana anterior.',
+      source: 'auditoria',
+      severity: 'alta',
+      status: 'en_accion',
+      process_id: 'guest-process-3',
+      audit_id: 'guest-audit-1',
+      root_cause_method: '5_porques',
+      root_cause: 'Ausencia de un formato estandarizado y de la verificación diaria por parte del supervisor.',
+      five_whys: [
+        'No se registró la temperatura en dos turnos.',
+        'El formato no estaba disponible en el punto de control.',
+        'No existe un formato estandarizado para el registro.',
+        'El procedimiento no define quién verifica los registros.',
+        'Falta de control operacional documentado en el plan de calidad.',
+      ],
+      ishikawa_category: null,
+      corrective_action: 'Estandarizar el formato de registro de temperaturas y capacitar a los operarios del proceso.',
+      preventive_action: 'Incluir la verificación de registros en la lista de chequeo diaria del supervisor.',
+      responsible: 'Jefe de producción',
+      due_date: toLocalDateString(daysOffset(5)),
+      verification_date: toLocalDateString(daysOffset(15)),
+      effectiveness_check: 'Revisión de los registros durante dos semanas consecutivas sin hallazgos.',
+      closed_at: null,
+      created_at: isoAgo(9),
+      updated_at: isoAgo(2),
+    },
+    {
+      id: 'guest-nc-2',
+      owner_id: GUEST_USER_ID,
+      title: 'Queja de cliente por demora en la entrega',
+      description: 'Un cliente reportó un retraso de tres horas en la entrega programada del pedido.',
+      source: 'queja',
+      severity: 'media',
+      status: 'abierta',
+      process_id: 'guest-process-4',
+      audit_id: null,
+      root_cause_method: 'ishikawa',
+      root_cause: 'Definición tardía de rutas de despacho en horas de alta demanda.',
+      five_whys: [],
+      ishikawa_category: 'metodo',
+      corrective_action: null,
+      preventive_action: 'Actualizar el procedimiento de programación de rutas.',
+      responsible: 'Coordinador logístico',
+      due_date: toLocalDateString(daysOffset(12)),
+      verification_date: null,
+      effectiveness_check: null,
+      closed_at: null,
+      created_at: isoAgo(5),
+      updated_at: isoAgo(5),
+    },
+    {
+      id: 'guest-nc-3',
+      owner_id: GUEST_USER_ID,
+      title: 'Indicador de satisfacción por debajo de la meta',
+      description: 'El indicador de satisfacción del último trimestre cerró en 72% frente a una meta de 85%.',
+      source: 'indicador',
+      severity: 'baja',
+      status: 'cerrada',
+      process_id: null,
+      audit_id: null,
+      root_cause_method: 'otro',
+      root_cause: 'Tiempos de respuesta percibidos como lentos por los clientes.',
+      five_whys: [],
+      ishikawa_category: null,
+      corrective_action: 'Ajuste en los tiempos de atención en el punto de servicio.',
+      preventive_action: 'Seguimiento mensual al indicador con planes de mejora por punto de atención.',
+      responsible: 'Gerencia general',
+      due_date: toLocalDateString(daysOffset(-20)),
+      verification_date: toLocalDateString(daysOffset(-10)),
+      effectiveness_check: 'El indicador alcanzó 86% en el trimestre siguiente.',
+      closed_at: isoAgo(10),
+      created_at: isoAgo(30),
+      updated_at: isoAgo(10),
+    },
+    {
+      id: 'guest-nc-4',
+      owner_id: GUEST_USER_ID,
+      title: 'Insumo recibido sin certificado de calidad',
+      description: 'Lote de materia prima recibido sin el certificado de análisis del proveedor.',
+      source: 'proveedor',
+      severity: 'media',
+      status: 'en_analisis',
+      process_id: null,
+      audit_id: null,
+      root_cause_method: null,
+      root_cause: null,
+      five_whys: [],
+      ishikawa_category: null,
+      corrective_action: null,
+      preventive_action: null,
+      responsible: 'Coordinación de compras',
+      due_date: toLocalDateString(daysOffset(3)),
+      verification_date: null,
+      effectiveness_check: null,
+      closed_at: null,
+      created_at: isoAgo(1),
+      updated_at: isoAgo(1),
+    },
+  ]
+
+  const auditFindings: GuestAuditFinding[] = [
+    {
+      id: 'guest-finding-1',
+      owner_id: GUEST_USER_ID,
+      audit_id: 'guest-audit-1',
+      aspect: 'GESTIÓN DE PRODUCCIÓN',
+      finding_type: 'no_conformidad',
+      severity: 'alta',
+      description: 'No se registra la temperatura de cocción en dos turnos de la línea principal.',
+      evidence: 'Revisión de formatos de registro del 12 al 16 del mes.',
+      status: 'en_tratamiento',
+      nonconformity_id: 'guest-nc-1',
+      created_at: isoAgo(10),
+      updated_at: isoAgo(9),
+    },
+    {
+      id: 'guest-finding-2',
+      owner_id: GUEST_USER_ID,
+      audit_id: 'guest-audit-1',
+      aspect: 'LOGÍSTICA EXTERNA',
+      finding_type: 'no_conformidad',
+      severity: 'media',
+      description: 'Las entregas no siempre cuentan con la firma de recibido del cliente.',
+      evidence: 'Guías de transporte de los días 3, 4 y 5 sin firma.',
+      status: 'abierto',
+      nonconformity_id: null,
+      created_at: isoAgo(9),
+      updated_at: isoAgo(9),
+    },
+    {
+      id: 'guest-finding-3',
+      owner_id: GUEST_USER_ID,
+      audit_id: 'guest-audit-1',
+      aspect: 'CONTROL',
+      finding_type: 'conformidad',
+      severity: 'baja',
+      description: 'Los indicadores de producción se encuentran actualizados y socializados.',
+      evidence: 'Tablero de gestión con registros semanales.',
+      status: 'cerrado',
+      nonconformity_id: null,
+      created_at: isoAgo(8),
+      updated_at: isoAgo(8),
+    },
+    {
+      id: 'guest-finding-4',
+      owner_id: GUEST_USER_ID,
+      audit_id: 'guest-audit-3',
+      aspect: 'LOGÍSTICA DE COMPRAS',
+      finding_type: 'observacion',
+      severity: 'baja',
+      description: 'La evaluación de proveedores no incluye criterios de desempeño ambiental.',
+      evidence: 'Formato de evaluación vigente.',
+      status: 'abierto',
+      nonconformity_id: null,
+      created_at: isoAgo(1),
+      updated_at: isoAgo(1),
+    },
+  ]
+
+  const documents: GuestDocument[] = [
+    {
+      id: 'guest-doc-1',
+      owner_id: GUEST_USER_ID,
+      code: 'PROC-PROD-01',
+      title: 'Procedimiento de control de producción',
+      doc_type: 'procedimiento',
+      aspect: 'GESTIÓN DE PRODUCCIÓN',
+      process_id: 'guest-process-3',
+      version: '1.0',
+      status: 'obsoleto',
+      description: 'Versión inicial del procedimiento de control de producción.',
+      content: 'Define las etapas de programación, ejecución y verificación de la producción.',
+      file_url: 'https://example.com/documentos/proc-prod-01-v1.pdf',
+      approved_by: 'Gerencia general',
+      approved_at: isoAgo(180),
+      review_date: toLocalDateString(daysOffset(160)),
+      created_at: isoAgo(180),
+      updated_at: isoAgo(30),
+    },
+    {
+      id: 'guest-doc-2',
+      owner_id: GUEST_USER_ID,
+      code: 'PROC-PROD-01',
+      title: 'Procedimiento de control de producción',
+      doc_type: 'procedimiento',
+      aspect: 'GESTIÓN DE PRODUCCIÓN',
+      process_id: 'guest-process-3',
+      version: '1.1',
+      status: 'vigente',
+      description: 'Versión actualizada con registros de temperatura y verificación del supervisor.',
+      content: 'Incluye controles de temperatura por turno y verificación diaria del supervisor.',
+      file_url: 'https://example.com/documentos/proc-prod-01-v1.1.pdf',
+      approved_by: 'Gerencia general',
+      approved_at: isoAgo(30),
+      review_date: toLocalDateString(daysOffset(150)),
+      created_at: isoAgo(30),
+      updated_at: isoAgo(30),
+    },
+    {
+      id: 'guest-doc-3',
+      owner_id: GUEST_USER_ID,
+      code: 'POL-CAL-01',
+      title: 'Política de calidad institucional',
+      doc_type: 'politica',
+      aspect: 'DIRECCIÓN',
+      process_id: 'guest-process-1',
+      version: '2.0',
+      status: 'vigente',
+      description: 'Política de calidad aprobada por la dirección.',
+      content: 'Compromiso con la satisfacción del cliente y la mejora continua.',
+      file_url: null,
+      approved_by: 'Rectoría',
+      approved_at: isoAgo(60),
+      review_date: toLocalDateString(daysOffset(120)),
+      created_at: isoAgo(60),
+      updated_at: isoAgo(60),
+    },
+    {
+      id: 'guest-doc-4',
+      owner_id: GUEST_USER_ID,
+      code: 'FOR-COMP-02',
+      title: 'Formato de evaluación de proveedores',
+      doc_type: 'formato',
+      aspect: 'LOGÍSTICA DE COMPRAS',
+      process_id: null,
+      version: '1.0',
+      status: 'borrador',
+      description: 'Formato para registrar la evaluación periódica de proveedores.',
+      content: null,
+      file_url: null,
+      approved_by: null,
+      approved_at: null,
+      review_date: toLocalDateString(daysOffset(90)),
+      created_at: isoAgo(4),
+      updated_at: isoAgo(4),
+    },
+    {
+      id: 'guest-doc-5',
+      owner_id: GUEST_USER_ID,
+      code: 'REG-TEMP-01',
+      title: 'Registro de temperaturas de producción',
+      doc_type: 'registro',
+      aspect: 'GESTIÓN DE PRODUCCIÓN',
+      process_id: 'guest-process-3',
+      version: '1.0',
+      status: 'en_revision',
+      description: 'Formato de registro diario de temperaturas por turno.',
+      content: null,
+      file_url: null,
+      approved_by: null,
+      approved_at: null,
+      review_date: toLocalDateString(daysOffset(45)),
+      created_at: isoAgo(7),
+      updated_at: isoAgo(3),
+    },
+    {
+      id: 'guest-doc-6',
+      owner_id: GUEST_USER_ID,
+      code: 'INS-LIMP-01',
+      title: 'Instructivo de limpieza y desinfección',
+      doc_type: 'instructivo',
+      aspect: 'GESTIÓN DE PRODUCCIÓN',
+      process_id: null,
+      version: '1.0',
+      status: 'vigente',
+      description: 'Instructivo para la limpieza y desinfección de áreas y equipos.',
+      content: 'Pasos, productos y frecuencias de limpieza.',
+      file_url: null,
+      approved_by: 'Área de calidad',
+      approved_at: isoAgo(100),
+      review_date: toLocalDateString(daysOffset(200)),
+      created_at: isoAgo(100),
+      updated_at: isoAgo(100),
+    },
+  ]
+
+  const supplierSeed = (
+    input: Omit<GuestSupplier, 'owner_id' | 'created_at' | 'updated_at' | 'overall_score' | 'performance_pct'>,
+    daysAgo: number
+  ): GuestSupplier => ({
+    ...input,
+    owner_id: GUEST_USER_ID,
+    ...computeSupplierComputed(input),
+    created_at: isoAgo(daysAgo),
+    updated_at: isoAgo(daysAgo),
+  })
+
+  const suppliers: GuestSupplier[] = [
+    supplierSeed(
+      {
+        id: 'guest-supplier-1',
+        name: 'Distribuidora La Cosecha S.A.S.',
+        category: 'Materias primas',
+        contact: 'compras@lacosecha.co · 604 555 0101',
+        quality_score: 5,
+        delivery_score: 4,
+        price_score: 4,
+        compliance_score: 5,
+        status: 'homologado',
+        evaluation_date: toLocalDateString(daysOffset(-45)),
+        next_evaluation_date: toLocalDateString(daysOffset(135)),
+        observations: 'Proveedor estratégico con entregas puntuales y certificaciones vigentes.',
+      },
+      40
+    ),
+    supplierSeed(
+      {
+        id: 'guest-supplier-2',
+        name: 'Lácteos del Valle Ltda.',
+        category: 'Lácteos',
+        contact: 'ventas@lacteosdelvalle.co · 604 555 0202',
+        quality_score: 4,
+        delivery_score: 3,
+        price_score: 4,
+        compliance_score: 4,
+        status: 'en_evaluacion',
+        evaluation_date: toLocalDateString(daysOffset(-15)),
+        next_evaluation_date: toLocalDateString(daysOffset(75)),
+        observations: 'Presentó dos retrasos menores en el último trimestre.',
+      },
+      35
+    ),
+    supplierSeed(
+      {
+        id: 'guest-supplier-3',
+        name: 'Empaques EcoAndes',
+        category: 'Empaques',
+        contact: 'contacto@ecoandes.co · 604 555 0303',
+        quality_score: 2,
+        delivery_score: 2,
+        price_score: 3,
+        compliance_score: 2,
+        status: 'suspendido',
+        evaluation_date: toLocalDateString(daysOffset(-20)),
+        next_evaluation_date: toLocalDateString(daysOffset(40)),
+        observations: 'Suspendido temporalmente por incumplimientos en especificaciones de empaque.',
+      },
+      25
+    ),
+    supplierSeed(
+      {
+        id: 'guest-supplier-4',
+        name: 'Servicios de Logística Rápida',
+        category: 'Transporte',
+        contact: 'operaciones@logisticarapida.co · 604 555 0404',
+        quality_score: 5,
+        delivery_score: 5,
+        price_score: 3,
+        compliance_score: 4,
+        status: 'homologado',
+        evaluation_date: toLocalDateString(daysOffset(-30)),
+        next_evaluation_date: toLocalDateString(daysOffset(150)),
+        observations: 'Cumplimiento destacado en tiempos de entrega.',
+      },
+      20
+    ),
+    supplierSeed(
+      {
+        id: 'guest-supplier-5',
+        name: 'Insumos Químicos Andinos',
+        category: 'Aseo y desinfección',
+        contact: 'gerencia@quimicosandinos.co · 604 555 0505',
+        quality_score: 1,
+        delivery_score: 2,
+        price_score: 1,
+        compliance_score: 2,
+        status: 'rechazado',
+        evaluation_date: toLocalDateString(daysOffset(-60)),
+        next_evaluation_date: null,
+        observations: 'Rechazado por productos sin registro sanitario.',
+      },
+      50
+    ),
+  ]
+
   return {
     profile: {
       id: GUEST_USER_ID,
@@ -1005,6 +1743,12 @@ function createInitialState(): GuestState {
     templates: [template],
     schedules: [],
     benchmarks: buildBenchmarks(),
+    risks,
+    nonconformities,
+    audits,
+    auditFindings,
+    documents,
+    suppliers,
   }
 }
 

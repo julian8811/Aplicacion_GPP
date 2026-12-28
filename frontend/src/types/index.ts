@@ -183,6 +183,178 @@ export interface AuthSession {
   user: User
 }
 
+// Risks & Opportunities types (S1)
+export type RiskType = 'riesgo' | 'oportunidad'
+export type RiskStatus = 'abierto' | 'en_tratamiento' | 'mitigado' | 'cerrado'
+export type RiskLevel = 'critico' | 'alto' | 'medio' | 'bajo'
+
+export interface RiskRecord {
+  id: string
+  owner_id?: string
+  title: string
+  description?: string | null
+  type: RiskType
+  category?: string | null
+  process_id?: string | null
+  probability: number
+  impact: number
+  mitigation?: string | null
+  residual_probability?: number | null
+  residual_impact?: number | null
+  responsible?: string | null
+  due_date?: string | null
+  status: RiskStatus
+  inherent_score: number
+  risk_level: RiskLevel
+  residual_score: number | null
+  residual_level: RiskLevel | null
+  created_at?: string
+  updated_at?: string
+}
+
+export type RiskInput = Omit<
+  RiskRecord,
+  'id' | 'owner_id' | 'created_at' | 'updated_at' | 'inherent_score' | 'risk_level' | 'residual_score' | 'residual_level'
+>
+
+// Nonconformities & CAPA types (S2)
+export type NonconformitySource = 'auditoria' | 'queja' | 'autoevaluacion' | 'indicador' | 'proveedor' | 'otro'
+export type NonconformitySeverity = 'alta' | 'media' | 'baja'
+export type NonconformityStatus = 'abierta' | 'en_analisis' | 'en_accion' | 'cerrada'
+export type RootCauseMethod = '5_porques' | 'ishikawa' | 'otro'
+export type IshikawaCategory = 'mano_de_obra' | 'metodo' | 'maquina' | 'material' | 'medicion' | 'medio_ambiente'
+
+export interface NonconformityRecord {
+  id: string
+  owner_id?: string
+  title: string
+  description?: string | null
+  source: NonconformitySource
+  severity: NonconformitySeverity
+  status: NonconformityStatus
+  process_id?: string | null
+  audit_id?: string | null
+  root_cause_method?: RootCauseMethod | null
+  root_cause?: string | null
+  five_whys: string[]
+  ishikawa_category?: IshikawaCategory | null
+  corrective_action?: string | null
+  preventive_action?: string | null
+  responsible?: string | null
+  due_date?: string | null
+  verification_date?: string | null
+  effectiveness_check?: string | null
+  closed_at?: string | null
+  created_at?: string
+  updated_at?: string
+}
+
+export type NonconformityInput = Omit<
+  NonconformityRecord,
+  'id' | 'owner_id' | 'closed_at' | 'created_at' | 'updated_at'
+>
+
+// Internal audits types (S3)
+export type AuditStatus = 'planificada' | 'en_curso' | 'completada'
+
+export interface AuditRecord {
+  id: string
+  owner_id?: string
+  title: string
+  scope?: string | null
+  criteria?: string | null
+  auditor?: string | null
+  auditee?: string | null
+  planned_date?: string | null
+  status: AuditStatus
+  conclusion?: string | null
+  created_at?: string
+  updated_at?: string
+}
+
+export type AuditInput = Omit<AuditRecord, 'id' | 'owner_id' | 'created_at' | 'updated_at'>
+
+export type AuditFindingType = 'conformidad' | 'no_conformidad' | 'observacion' | 'oportunidad'
+export type AuditFindingSeverity = 'alta' | 'media' | 'baja'
+export type AuditFindingStatus = 'abierto' | 'en_tratamiento' | 'cerrado'
+
+export interface AuditFindingRecord {
+  id: string
+  owner_id?: string
+  audit_id: string
+  aspect?: string | null
+  finding_type: AuditFindingType
+  severity: AuditFindingSeverity
+  description: string
+  evidence?: string | null
+  status: AuditFindingStatus
+  nonconformity_id?: string | null
+  created_at?: string
+  updated_at?: string
+}
+
+export type AuditFindingInput = Omit<
+  AuditFindingRecord,
+  'id' | 'owner_id' | 'audit_id' | 'created_at' | 'updated_at'
+>
+
+// Document control types (S4)
+export type DocumentType = 'procedimiento' | 'politica' | 'formato' | 'registro' | 'instructivo'
+export type DocumentStatus = 'borrador' | 'en_revision' | 'vigente' | 'obsoleto'
+
+export interface DocumentRecord {
+  id: string
+  owner_id?: string
+  code: string
+  title: string
+  doc_type: DocumentType
+  aspect?: string | null
+  process_id?: string | null
+  version: string
+  status: DocumentStatus
+  description?: string | null
+  content?: string | null
+  file_url?: string | null
+  approved_by?: string | null
+  approved_at?: string | null
+  review_date?: string | null
+  created_at?: string
+  updated_at?: string
+}
+
+export type DocumentInput = Omit<
+  DocumentRecord,
+  'id' | 'owner_id' | 'approved_at' | 'created_at' | 'updated_at'
+>
+
+// Suppliers types (S5)
+export type SupplierStatus = 'homologado' | 'en_evaluacion' | 'rechazado' | 'suspendido'
+
+export interface SupplierRecord {
+  id: string
+  owner_id?: string
+  name: string
+  category?: string | null
+  contact?: string | null
+  quality_score: number
+  delivery_score: number
+  price_score: number
+  compliance_score: number
+  status: SupplierStatus
+  evaluation_date?: string | null
+  next_evaluation_date?: string | null
+  observations?: string | null
+  overall_score: number
+  performance_pct: number
+  created_at?: string
+  updated_at?: string
+}
+
+export type SupplierInput = Omit<
+  SupplierRecord,
+  'id' | 'owner_id' | 'created_at' | 'updated_at' | 'overall_score' | 'performance_pct'
+>
+
 // API Response types
 export interface ApiError {
   error: string

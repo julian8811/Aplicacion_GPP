@@ -15,6 +15,11 @@ import {
   Calendar,
   Network,
   ShieldCheck,
+  ShieldAlert,
+  ClipboardX,
+  ClipboardCheck,
+  FileText,
+  Truck,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -46,6 +51,16 @@ const navGroups: Array<{ label: string; items: NavItem[] }> = [
     ],
   },
   {
+    label: 'Calidad',
+    items: [
+      { to: '/risks', icon: ShieldAlert, label: 'Riesgos' },
+      { to: '/nonconformities', icon: ClipboardX, label: 'No Conformidades' },
+      { to: '/audits', icon: ClipboardCheck, label: 'Auditorías' },
+      { to: '/documents', icon: FileText, label: 'Documentos' },
+      { to: '/suppliers', icon: Truck, label: 'Proveedores' },
+    ],
+  },
+  {
     label: 'Sistema',
     items: [
       { to: '/settings', icon: Settings, label: 'Configuracion' },
@@ -72,6 +87,11 @@ const iconMap: Record<string, LucideIcon> = {
   Calendar,
   Network,
   ShieldCheck,
+  ShieldAlert,
+  ClipboardX,
+  ClipboardCheck,
+  FileText,
+  Truck,
 }
 
 export function Sidebar({ collapsed, overdueCount = 0, adminLinks = [] }: SidebarProps) {

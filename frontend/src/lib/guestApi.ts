@@ -3,6 +3,10 @@ import {
   GUEST_USER_ID,
   MATRIZ_PA,
   MATRIZ_PO,
+  assistantAspectOptions,
+  buildAssistantActionPlanDraft,
+  buildAssistantRootCause,
+  buildAssistantSummary,
   clone,
   computeBreakdown,
   computeRecommendations,
@@ -12,12 +16,14 @@ import {
   guestId,
   guestState,
   parseDueDateMs,
+  resolveAssistantEvaluation,
   computeRiskComputed,
   computeSupplierComputed,
   type GuestActionPlan,
   type GuestAudit,
   type GuestAuditFinding,
   type GuestDocument,
+  type GuestDocumentAcknowledgment,
   type GuestEvaluation,
   type GuestNonconformity,
   type GuestNotificationPreferences,
@@ -27,6 +33,7 @@ import {
   type GuestSchedule,
   type GuestSupplier,
   type GuestTemplate,
+  type GuestTrainingRecord,
 } from './guestData'
 import { parseLocalDate, toLocalDateString } from './utils'
 
@@ -158,6 +165,8 @@ const FINDING_STATUSES = ['abierto', 'en_tratamiento', 'cerrado']
 const DOC_TYPES = ['procedimiento', 'politica', 'formato', 'registro', 'instructivo']
 const DOC_STATUSES = ['borrador', 'en_revision', 'vigente', 'obsoleto']
 const SUPPLIER_STATUSES = ['homologado', 'en_evaluacion', 'rechazado', 'suspendido']
+const TRAINING_MODALITIES = ['presencial', 'virtual', 'mixta']
+const TRAINING_STATUSES = ['planificado', 'en_curso', 'completado', 'cancelado']
 
 function hasOwn(body: Record<string, any>, key: string): boolean {
   return Object.prototype.hasOwnProperty.call(body, key)
@@ -739,6 +748,14 @@ function obsoleteOtherVersions(ownerId: string, code: string, excludeId: string 
   }
 }
 
+function documentAckCount(documentId: string): number {
+  return guestState.documentAcknowledgments.filter((ack) => ack.document_id === documentId).length
+}
+
+function withDocumentOutput(document: GuestDocument): GuestDocument & { acknowledgments_count: number } {
+  return { ...clone(document), acknowledgments_count: documentAckCount(document.id) }
+}
+
 function handleDocuments(
   config: InternalAxiosRequestConfig,
   method: string,
@@ -760,7 +777,7 @@ function handleDocuments(
   if (segments.length === 1) {
     if (method === 'get') {
       const list = [...guestState.documents].sort(compareDocuments)
-      return ok(config, clone(list))
+      return ok(config, list.map(withDocumentOutput))
     }
     if (method === 'post') {
       const code = requireNonEmptyString(hasOwn(body, 'code') ? body.code : undefined)
@@ -804,7 +821,46 @@ function handleDocuments(
         obsoleteOtherVersions(document.owner_id, document.code, document.id, nowIso)
       }
       guestState.documents.unshift(document)
-      return ok(config, clone(document))
+      return ok(config, withDocumentOutput(document))
+    }
+  }
+
+  if (segments.length === 3 && segments[2] === 'acknowledgments') {
+    const documentId = segments[1]
+    if (!guestState.documents.some((doc) => doc.id === documentId)) {
+      return fail(config, 404, 'Document not found')
+    }
+    if (method === 'get') {
+      const list = guestState.documentAcknowledgments
+        .filter((ack) => ack.document_id === documentId)
+        .sort((a, b) => new Date(b.acknowledged_at).getTime() - new Date(a.acknowledged_at).getTime())
+      return ok(config, clone(list))
+    }
+    if (method === 'post') {
+      const readerName = requireNonEmptyString(hasOwn(body, 'reader_name') ? body.reader_name : undefined)
+      if (!readerName) {
+        return fail(
+          config,
+          422,
+          body.reader_name === null ? 'reader_name cannot be null' : 'El nombre del lector es obligatorio'
+        )
+      }
+      const checked = validateCreateFields(body, [
+        { key: 'reader_email', nullableOnCreate: true },
+        { key: 'notes', nullableOnCreate: true },
+      ])
+      if (!checked.ok) return fail(config, 422, checked.detail)
+      const acknowledgment: GuestDocumentAcknowledgment = {
+        id: guestId('ack'),
+        owner_id: GUEST_USER_ID,
+        document_id: documentId,
+        reader_name: readerName,
+        reader_email: checked.value.reader_email ?? null,
+        notes: checked.value.notes ?? null,
+        acknowledged_at: new Date().toISOString(),
+      }
+      guestState.documentAcknowledgments.unshift(acknowledgment)
+      return ok(config, clone(acknowledgment))
     }
   }
 
@@ -837,14 +893,14 @@ function handleDocuments(
     source.status = 'obsoleto'
     source.updated_at = nowIso
     guestState.documents.unshift(cloneDoc)
-    return ok(config, clone(cloneDoc))
+    return ok(config, withDocumentOutput(cloneDoc))
   }
 
   if (segments.length === 2) {
     const id = segments[1]
     const document = guestState.documents.find((doc) => doc.id === id)
     if (!document) return fail(config, 404, 'Document not found')
-    if (method === 'get') return ok(config, clone(document))
+    if (method === 'get') return ok(config, withDocumentOutput(document))
     if (method === 'put' || method === 'patch') {
       const checked = validateUpdateFields(body, baseRules)
       if (!checked.ok) return fail(config, 422, checked.detail)
@@ -878,9 +934,12 @@ function handleDocuments(
           document.approved_at = null
         }
       }
-      return ok(config, clone(document))
+      return ok(config, withDocumentOutput(document))
     }
     if (method === 'delete') {
+      guestState.documentAcknowledgments = guestState.documentAcknowledgments.filter(
+        (ack) => ack.document_id !== id
+      )
       guestState.documents = guestState.documents.filter((doc) => doc.id !== id)
       return ok(config, { message: 'Deleted successfully' })
     }
@@ -981,6 +1040,169 @@ function handleSuppliers(
     }
   }
   return null
+}
+
+function handleTraining(
+  config: InternalAxiosRequestConfig,
+  method: string,
+  segments: string[],
+  body: Record<string, any>
+): Promise<AxiosResponse> | AxiosResponse | null {
+  const nullableRules: FieldRule[] = [
+    { key: 'role', nullableOnCreate: true, nullableOnUpdate: true },
+    { key: 'category', nullableOnCreate: true, nullableOnUpdate: true },
+    { key: 'provider', nullableOnCreate: true, nullableOnUpdate: true },
+    { key: 'planned_date', nullableOnCreate: true, nullableOnUpdate: true },
+    { key: 'completion_date', nullableOnCreate: true, nullableOnUpdate: true },
+    { key: 'score', nullableOnCreate: true, nullableOnUpdate: true },
+    { key: 'certificate_url', nullableOnCreate: true, nullableOnUpdate: true },
+    { key: 'observations', nullableOnCreate: true, nullableOnUpdate: true },
+  ]
+  const nonNullableRules: FieldRule[] = [
+    { key: 'modality', enumValues: TRAINING_MODALITIES },
+    { key: 'status', enumValues: TRAINING_STATUSES },
+  ]
+
+  if (segments.length === 1) {
+    if (method === 'get') {
+      const list = [...guestState.trainingRecords].sort(
+        (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+      )
+      return ok(config, clone(list))
+    }
+    if (method === 'post') {
+      const courseName = requireNonEmptyString(hasOwn(body, 'course_name') ? body.course_name : undefined)
+      if (!courseName) {
+        return fail(
+          config,
+          422,
+          body.course_name === null ? 'course_name cannot be null' : 'El nombre del curso es obligatorio'
+        )
+      }
+      const participantName = requireNonEmptyString(
+        hasOwn(body, 'participant_name') ? body.participant_name : undefined
+      )
+      if (!participantName) {
+        return fail(
+          config,
+          422,
+          body.participant_name === null
+            ? 'participant_name cannot be null'
+            : 'El nombre del participante es obligatorio'
+        )
+      }
+      const checked = validateCreateFields(body, [
+        { key: 'modality', nullableOnCreate: true, enumValues: TRAINING_MODALITIES },
+        { key: 'status', nullableOnCreate: true, enumValues: TRAINING_STATUSES },
+        ...nullableRules,
+      ])
+      if (!checked.ok) return fail(config, 422, checked.detail)
+
+      let hours = 0
+      if (hasOwn(body, 'hours') && body.hours !== null) {
+        const parsed = asInt(body.hours)
+        if (parsed === null || parsed < 0) {
+          return fail(config, 422, 'Las horas deben ser un entero mayor o igual a 0')
+        }
+        hours = parsed
+      }
+      let score: number | null = null
+      if (hasOwn(body, 'score') && body.score !== null) {
+        const parsed = requireIntRange(body.score, 0, 100)
+        if (parsed === null) return fail(config, 422, 'La calificación debe estar entre 0 y 100')
+        score = parsed
+      }
+
+      const nowIso = new Date().toISOString()
+      const record: GuestTrainingRecord = {
+        id: guestId('training'),
+        owner_id: GUEST_USER_ID,
+        course_name: courseName,
+        participant_name: participantName,
+        role: checked.value.role ?? null,
+        category: checked.value.category ?? null,
+        modality: checked.value.modality ?? 'presencial',
+        provider: checked.value.provider ?? null,
+        planned_date: checked.value.planned_date ?? null,
+        completion_date: checked.value.completion_date ?? null,
+        hours,
+        status: checked.value.status ?? 'planificado',
+        score,
+        certificate_url: checked.value.certificate_url ?? null,
+        observations: checked.value.observations ?? null,
+        created_at: nowIso,
+        updated_at: nowIso,
+      }
+      guestState.trainingRecords.unshift(record)
+      return ok(config, clone(record))
+    }
+  }
+
+  if (segments.length === 2) {
+    const id = segments[1]
+    const index = guestState.trainingRecords.findIndex((record) => record.id === id)
+    if (index === -1) return fail(config, 404, 'Training record not found')
+    const current = guestState.trainingRecords[index]
+    if (method === 'get') return ok(config, clone(current))
+    if (method === 'put' || method === 'patch') {
+      const checked = validateUpdateFields(body, [...nonNullableRules, ...nullableRules])
+      if (!checked.ok) return fail(config, 422, checked.detail)
+      const updates = checked.value
+
+      if (hasOwn(body, 'course_name')) {
+        if (body.course_name === null) return fail(config, 422, 'course_name cannot be null')
+        const courseName = requireNonEmptyString(body.course_name)
+        if (!courseName) return fail(config, 422, 'El nombre del curso es obligatorio')
+        updates.course_name = courseName
+      }
+      if (hasOwn(body, 'participant_name')) {
+        if (body.participant_name === null) return fail(config, 422, 'participant_name cannot be null')
+        const participantName = requireNonEmptyString(body.participant_name)
+        if (!participantName) return fail(config, 422, 'El nombre del participante es obligatorio')
+        updates.participant_name = participantName
+      }
+      if (hasOwn(body, 'hours')) {
+        if (body.hours === null) return fail(config, 422, 'hours cannot be null')
+        const parsed = asInt(body.hours)
+        if (parsed === null || parsed < 0) {
+          return fail(config, 422, 'Las horas deben ser un entero mayor o igual a 0')
+        }
+        updates.hours = parsed
+      }
+      if (hasOwn(body, 'score')) {
+        if (body.score === null) {
+          updates.score = null
+        } else {
+          const parsed = requireIntRange(body.score, 0, 100)
+          if (parsed === null) return fail(config, 422, 'La calificación debe estar entre 0 y 100')
+          updates.score = parsed
+        }
+      }
+
+      if (Object.keys(updates).length === 0) return ok(config, clone(current))
+      Object.assign(current, updates)
+      current.updated_at = new Date().toISOString()
+      return ok(config, clone(current))
+    }
+    if (method === 'delete') {
+      guestState.trainingRecords.splice(index, 1)
+      return ok(config, { message: 'Deleted successfully' })
+    }
+  }
+  return null
+}
+
+function handleDocumentAcknowledgments(
+  config: InternalAxiosRequestConfig,
+  method: string,
+  segments: string[]
+): Promise<AxiosResponse> | AxiosResponse | null {
+  if (segments.length !== 2 || method !== 'delete') return null
+  const id = segments[1]
+  const index = guestState.documentAcknowledgments.findIndex((ack) => ack.id === id)
+  if (index === -1) return fail(config, 404, 'Acknowledgment not found')
+  guestState.documentAcknowledgments.splice(index, 1)
+  return ok(config, { message: 'Deleted successfully' })
 }
 
 export async function guestAdapter(config: InternalAxiosRequestConfig): Promise<AxiosResponse> {
@@ -1300,10 +1522,64 @@ export async function guestAdapter(config: InternalAxiosRequestConfig): Promise<
     if (handled) return handled
   }
 
-  // Document control (S4)
+  // Document control (S4) + acknowledgments (Phase 3 S2)
   if (segments[0] === 'documents') {
     const handled = handleDocuments(config, method, segments, body)
     if (handled) return handled
+  }
+  if (segments[0] === 'document-acknowledgments') {
+    const handled = handleDocumentAcknowledgments(config, method, segments)
+    if (handled) return handled
+  }
+
+  // Training & competence (Phase 3 S1)
+  if (segments[0] === 'training') {
+    const handled = handleTraining(config, method, segments, body)
+    if (handled) return handled
+  }
+
+  // Improvement assistant (Phase 3 S3)
+  if (segments[0] === 'assistant') {
+    if (method === 'post' && segments.length === 2 && segments[1] === 'action-plan-draft') {
+      const rawEvaluationId = hasOwn(body, 'evaluation_id') ? body.evaluation_id : undefined
+      if (rawEvaluationId !== undefined && rawEvaluationId !== null && typeof rawEvaluationId !== 'string') {
+        return fail(config, 422, 'evaluation_id must be a string')
+      }
+      const evaluation = resolveAssistantEvaluation(rawEvaluationId as string | null | undefined)
+      if (!evaluation) return fail(config, 404, 'Evaluation not found')
+      let aspectOverride: string | undefined
+      if (hasOwn(body, 'aspect') && body.aspect !== undefined && body.aspect !== null) {
+        if (typeof body.aspect !== 'string') return fail(config, 422, 'Aspect not found')
+        const trimmed = body.aspect.trim()
+        const options = assistantAspectOptions(evaluation)
+        if (!options.some((option) => option.aspect === trimmed)) {
+          return fail(config, 422, `Aspect not found: ${body.aspect}`)
+        }
+        aspectOverride = trimmed
+      }
+      return ok(config, buildAssistantActionPlanDraft(evaluation, aspectOverride))
+    }
+    if (method === 'post' && segments.length === 2 && segments[1] === 'summary') {
+      const rawEvaluationId = hasOwn(body, 'evaluation_id') ? body.evaluation_id : undefined
+      if (rawEvaluationId !== undefined && rawEvaluationId !== null && typeof rawEvaluationId !== 'string') {
+        return fail(config, 422, 'evaluation_id must be a string')
+      }
+      const evaluation = resolveAssistantEvaluation(rawEvaluationId as string | null | undefined)
+      if (!evaluation) return fail(config, 404, 'Evaluation not found')
+      return ok(config, buildAssistantSummary(evaluation))
+    }
+    if (method === 'post' && segments.length === 2 && segments[1] === 'root-cause') {
+      if (!hasOwn(body, 'title') || body.title === null) {
+        return fail(config, 422, 'El título es obligatorio')
+      }
+      if (typeof body.title !== 'string' || !body.title.trim()) {
+        return fail(config, 422, 'El título es obligatorio')
+      }
+      if (hasOwn(body, 'description') && body.description !== null && typeof body.description !== 'string') {
+        return fail(config, 422, 'description must be a string')
+      }
+      return ok(config, buildAssistantRootCause(body.title))
+    }
   }
 
   // Suppliers (S5)

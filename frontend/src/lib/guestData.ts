@@ -1,5 +1,13 @@
 import { parseLocalDate, toLocalDateString } from './utils'
-import type { Maturity, MaturitySummary, StandardChapter, StandardsResponse } from '../types'
+import type {
+  AssistantActionPlanDraft,
+  AssistantRootCause,
+  AssistantSummary,
+  Maturity,
+  MaturitySummary,
+  StandardChapter,
+  StandardsResponse,
+} from '../types'
 
 export const GUEST_USER_ID = '00000000-0000-0000-0000-000000000000'
 
@@ -374,6 +382,36 @@ export interface GuestDocument {
   updated_at: string
 }
 
+export interface GuestDocumentAcknowledgment {
+  id: string
+  owner_id: string
+  document_id: string
+  reader_name: string
+  reader_email: string | null
+  notes: string | null
+  acknowledged_at: string
+}
+
+export interface GuestTrainingRecord {
+  id: string
+  owner_id: string
+  course_name: string
+  participant_name: string
+  role: string | null
+  category: string | null
+  modality: 'presencial' | 'virtual' | 'mixta'
+  provider: string | null
+  planned_date: string | null
+  completion_date: string | null
+  hours: number
+  status: 'planificado' | 'en_curso' | 'completado' | 'cancelado'
+  score: number | null
+  certificate_url: string | null
+  observations: string | null
+  created_at: string
+  updated_at: string
+}
+
 export interface GuestSupplier {
   id: string
   owner_id: string
@@ -466,7 +504,9 @@ export interface GuestState {
   audits: GuestAudit[]
   auditFindings: GuestAuditFinding[]
   documents: GuestDocument[]
+  documentAcknowledgments: GuestDocumentAcknowledgment[]
   suppliers: GuestSupplier[]
+  trainingRecords: GuestTrainingRecord[]
 }
 
 const RECOMENDACIONES: Record<string, Record<string, string>> = {
@@ -494,6 +534,47 @@ const RECOMENDACIONES: Record<string, Record<string, string>> = {
     'Equipos': 'Establecer un plan de mantenimiento preventivo anual y renovar equipos con baja eficiencia energética.',
     'Infraestructura': 'Rediseñar el flujo de la cocina bajo el principio de marcha adelante.',
     'Control de la producción': 'Digitalizar el registro de tiempos y temperaturas durante el servicio.',
+  },
+  'LOGÍSTICA EXTERNA': {
+    'Distribución': 'Implementar encuestas de satisfacción digitales (NPS) y protocolos de recuperación de servicios fallidos.',
+  },
+}
+
+// ── Improvement assistant recommendations (S3) ──────────────────────────────
+// Mirrors backend/app/recomendaciones.py MATRIZ_RECOMENDACIONES exactly so the
+// deterministic assistant produces the same recommendation strings in guest mode.
+export const ASSISTANT_RECOMENDACIONES: Record<string, Record<string, string>> = {
+  'PLANEACIÓN': {
+    'Análisis del contexto': 'Implementar un análisis PESTEL y DOFA formal cada 6 meses involucrando a los líderes de área.',
+    'Existencia de un plan estratégico': 'Definir objetivos SMART y socializar la visión empresarial mediante talleres de alineación cultural.',
+  },
+  'ORGANIZACIÓN': {
+    'Existencia de una estructura organizativa': 'Actualizar el organigrama y definir claramente las líneas de reporte para evitar duplicidad de mando.',
+    'Departamentalización': 'Agrupar actividades por procesos lógicos y asignar dueños de proceso con autoridad de decisión.',
+    'Procesos documentados': 'Iniciar la estandarización de procesos críticos (compras, producción) mediante flujogramas y perfiles de cargo.',
+    'Ciclo PHVA': 'Establecer reuniones de mejora continua para analizar desviaciones y ajustar planes operativos.',
+  },
+  'DIRECCIÓN': {
+    'Liderazgo organizacional': 'Desarrollar un programa de capacitación en liderazgo situacional para supervisores y jefes de cocina.',
+    'Canales de comunicación efectivos': 'Implementar un tablero de gestión visual (Obeya) y herramientas digitales de comunicación interna.',
+    'Cultura organizacional': 'Crear un programa de incentivos no monetarios y reforzar el sentido de pertenencia con actividades de Team Building.',
+  },
+  'CONTROL': {
+    'Sistemas de control': 'Implementar un Cuadro de Mando Integral (Balanced Scorecard) con indicadores financieros y operativos.',
+    'Auditorías internas': 'Programar auditorías cruzadas entre departamentos para asegurar la objetividad en las revisiones.',
+    'Acciones correctivas y preventivas': 'Documentar cada falla mediante el método de los 5 Porqués para eliminar la causa raíz.',
+  },
+  'LOGÍSTICA DE COMPRAS': {
+    'Logística de entrada': 'Homologar proveedores y establecer acuerdos de nivel de servicio (SLA) para insumos críticos.',
+    'Gestión de inventarios': 'Implementar un software de gestión de inventarios con alertas de stock mínimo y control PEPS riguroso.',
+  },
+  'GESTIÓN DE PRODUCCIÓN': {
+    'Equipos': 'Establecer un plan de mantenimiento preventivo anual y renovar equipos con baja eficiencia energética.',
+    'Infraestructura': 'Rediseñar el flujo de la cocina bajo el principio de \'Marcha Adelante\' para evitar contaminaciones cruzadas.',
+    'Distribución de los procesos (flujo)': 'Señalizar áreas de trabajo y optimizar el layout para reducir tiempos de desplazamiento del personal.',
+    'Planeación de la producción': 'Implementar fichas técnicas estandarizadas con costeo real para cada plato del menú.',
+    'Materia prima': 'Fortalecer la inspección de recibo de mercancía con termómetros y listas de chequeo de calidad.',
+    'Control de la producción': 'Digitalizar el registro de tiempos y temperaturas durante el servicio para asegurar inocuidad.',
   },
   'LOGÍSTICA EXTERNA': {
     'Distribución': 'Implementar encuestas de satisfacción digitales (NPS) y protocolos de recuperación de servicios fallidos.',
@@ -1495,6 +1576,115 @@ function createInitialState(): GuestState {
     },
   ]
 
+  const documentAcknowledgments: GuestDocumentAcknowledgment[] = [
+    {
+      id: 'guest-ack-1',
+      owner_id: GUEST_USER_ID,
+      document_id: 'guest-doc-2',
+      reader_name: 'María Fernanda Gómez',
+      reader_email: 'maria.gomez@example.com',
+      notes: 'Lectura y aplicación del procedimiento confirmadas.',
+      acknowledged_at: isoAgo(5),
+    },
+    {
+      id: 'guest-ack-2',
+      owner_id: GUEST_USER_ID,
+      document_id: 'guest-doc-2',
+      reader_name: 'Carlos Andrés Restrepo',
+      reader_email: 'carlos.restrepo@example.com',
+      notes: null,
+      acknowledged_at: isoAgo(2),
+    },
+    {
+      id: 'guest-ack-3',
+      owner_id: GUEST_USER_ID,
+      document_id: 'guest-doc-6',
+      reader_name: 'Laura Patricia Muñoz',
+      reader_email: 'laura.munoz@example.com',
+      notes: 'Instructivo socializado con el equipo operativo.',
+      acknowledged_at: isoAgo(3),
+    },
+  ]
+
+  const trainingRecords: GuestTrainingRecord[] = [
+    {
+      id: 'guest-training-1',
+      owner_id: GUEST_USER_ID,
+      course_name: 'Inducción en inocuidad alimentaria',
+      participant_name: 'María Fernanda Gómez',
+      role: 'Jefe de producción',
+      category: 'Inocuidad',
+      modality: 'presencial',
+      provider: 'SENA',
+      planned_date: toLocalDateString(daysOffset(-45)),
+      completion_date: toLocalDateString(daysOffset(-40)),
+      hours: 8,
+      status: 'completado',
+      score: 92,
+      certificate_url: 'https://example.com/certificados/induccion-inocuidad.pdf',
+      observations: 'Excelente desempeño en la evaluación práctica.',
+      created_at: isoAgo(45),
+      updated_at: isoAgo(40),
+    },
+    {
+      id: 'guest-training-2',
+      owner_id: GUEST_USER_ID,
+      course_name: 'Manejo higiénico de alimentos',
+      participant_name: 'Carlos Andrés Restrepo',
+      role: 'Auxiliar de cocina',
+      category: 'Buenas prácticas',
+      modality: 'virtual',
+      provider: 'Área de calidad',
+      planned_date: toLocalDateString(daysOffset(-10)),
+      completion_date: null,
+      hours: 6,
+      status: 'en_curso',
+      score: null,
+      certificate_url: null,
+      observations: 'En desarrollo de los módulos virtuales.',
+      created_at: isoAgo(12),
+      updated_at: isoAgo(2),
+    },
+    {
+      id: 'guest-training-3',
+      owner_id: GUEST_USER_ID,
+      course_name: 'Metodología 5S en planta',
+      participant_name: 'Laura Patricia Muñoz',
+      role: 'Supervisora de planta',
+      category: 'Mejora continua',
+      modality: 'mixta',
+      provider: 'Consultora externa',
+      planned_date: toLocalDateString(daysOffset(15)),
+      completion_date: null,
+      hours: 4,
+      status: 'planificado',
+      score: null,
+      certificate_url: null,
+      observations: null,
+      created_at: isoAgo(1),
+      updated_at: isoAgo(1),
+    },
+    {
+      id: 'guest-training-4',
+      owner_id: GUEST_USER_ID,
+      course_name: 'Actualización normativa ISO 9001',
+      participant_name: 'Diego Alejandro Pérez',
+      role: 'Coordinador SIG',
+      category: 'Calidad',
+      modality: 'virtual',
+      provider: 'ICONTEC',
+      planned_date: toLocalDateString(daysOffset(-5)),
+      completion_date: null,
+      hours: 4,
+      status: 'cancelado',
+      score: null,
+      certificate_url: null,
+      observations: 'Reprogramado para el próximo trimestre.',
+      created_at: isoAgo(5),
+      updated_at: isoAgo(3),
+    },
+  ]
+
   const supplierSeed = (
     input: Omit<GuestSupplier, 'owner_id' | 'created_at' | 'updated_at' | 'overall_score' | 'performance_pct'>,
     daysAgo: number
@@ -1748,7 +1938,9 @@ function createInitialState(): GuestState {
     audits,
     auditFindings,
     documents,
+    documentAcknowledgments,
     suppliers,
+    trainingRecords,
   }
 }
 
@@ -1756,6 +1948,214 @@ export const guestState: GuestState = createInitialState()
 
 export function resetGuestData(): void {
   Object.assign(guestState, createInitialState())
+}
+
+// ── Improvement assistant deterministic helpers (S3) ───────────────────────
+
+export function assistantFmt(value: number): string {
+  const rounded = round1(Number(value) || 0)
+  if (Number.isInteger(rounded)) return String(rounded)
+  return rounded.toFixed(1)
+}
+
+function assistantBreakdowns(evaluation: GuestEvaluation) {
+  const paBreakdown = computeBreakdown(evaluation.evaluaciones_pa || {}, MATRIZ_PA)
+  const poBreakdown = computeBreakdown(evaluation.evaluaciones_po || {}, MATRIZ_PO)
+  const maturity = computeMaturity(Number(evaluation.general_pct || 0), {
+    ...paBreakdown,
+    ...poBreakdown,
+  })
+  return { paBreakdown, poBreakdown, maturity }
+}
+
+function assistantOrderedAspects(
+  paBreakdown: Record<string, number>,
+  poBreakdown: Record<string, number>
+): string[] {
+  const ordered: string[] = []
+  for (const aspect of [...Object.keys(MATRIZ_PA), ...Object.keys(MATRIZ_PO)]) {
+    if (aspect in paBreakdown || aspect in poBreakdown) ordered.push(aspect)
+  }
+  for (const breakdown of [paBreakdown, poBreakdown]) {
+    for (const aspect of Object.keys(breakdown)) {
+      if (!ordered.includes(aspect)) ordered.push(aspect)
+    }
+  }
+  return ordered
+}
+
+export function assistantAspectOptions(evaluation: GuestEvaluation): Array<{ aspect: string; pct: number }> {
+  const { paBreakdown, poBreakdown } = assistantBreakdowns(evaluation)
+  const pcts = { ...paBreakdown, ...poBreakdown }
+  return assistantOrderedAspects(paBreakdown, poBreakdown).map((aspect) => ({
+    aspect,
+    pct: pcts[aspect] ?? 0,
+  }))
+}
+
+export function assistantRecommendationFor(aspect: string): string {
+  const elements = ASSISTANT_RECOMENDACIONES[aspect]
+  if (elements) {
+    const first = Object.values(elements)[0]
+    if (first) return first
+  }
+  return MATURITY_GENERIC_NEXT_ACTION
+}
+
+export function resolveAssistantEvaluation(evaluationId?: string | null): GuestEvaluation | undefined {
+  if (evaluationId) {
+    return guestState.evaluations.find((evaluation) => evaluation.id === evaluationId)
+  }
+  if (guestState.evaluations.length === 0) return undefined
+  return [...guestState.evaluations].sort(
+    (a, b) => parseLocalDate(b.fecha).getTime() - parseLocalDate(a.fecha).getTime()
+  )[0]
+}
+
+export function buildAssistantActionPlanDraft(
+  evaluation: GuestEvaluation,
+  aspectOverride?: string
+): AssistantActionPlanDraft {
+  const { paBreakdown, poBreakdown, maturity } = assistantBreakdowns(evaluation)
+  const pcts = { ...paBreakdown, ...poBreakdown }
+  const ordered = assistantOrderedAspects(paBreakdown, poBreakdown)
+
+  let aspect: string
+  if (aspectOverride !== undefined) {
+    aspect = aspectOverride
+  } else {
+    aspect = ordered.reduce((selected, name) => (pcts[name] < pcts[selected] ? name : selected), ordered[0])
+  }
+
+  const info = maturity.by_aspect[aspect]
+  const currentPct = round1(Number(info.pct))
+  const recommendation = assistantRecommendationFor(aspect)
+  const pctText = assistantFmt(currentPct)
+  const why =
+    info.next_level !== null
+      ? `El aspecto ${aspect} está en ${pctText}% (nivel ${info.code}) y requiere ${assistantFmt(info.gap_to_next ?? 0)} puntos para avanzar al siguiente nivel.`
+      : `El aspecto ${aspect} está en ${pctText}% (nivel ${info.code}) y conviene sostener las prácticas actuales.`
+
+  return {
+    source: 'reglas',
+    evaluation_id: evaluation.id,
+    aspect,
+    current_pct: currentPct,
+    maturity_code: info.code || '',
+    rationale: 'Sugerencia generada a partir de la brecha del aspecto y el catálogo de recomendaciones.',
+    draft: {
+      title: `Fortalecer ${aspect}`,
+      action: recommendation,
+      why,
+      where: `Proceso relacionado con ${aspect}`,
+      how: recommendation,
+      how_much: 'Por definir',
+      responsible: 'Líder del proceso',
+      progress: 0,
+      due_date: toLocalDateString(daysOffset(30)),
+    },
+  }
+}
+
+function assistantRiskLevel(risk: GuestRisk): string | null {
+  if (risk.probability !== null && risk.probability !== undefined && risk.impact !== null && risk.impact !== undefined) {
+    const score = Number(risk.probability) * Number(risk.impact)
+    if (!Number.isNaN(score)) {
+      if (score >= 16) return 'critico'
+      if (score >= 9) return 'alto'
+      if (score >= 5) return 'medio'
+      return 'bajo'
+    }
+  }
+  return typeof risk.risk_level === 'string' ? risk.risk_level.trim().toLowerCase() : null
+}
+
+export function buildAssistantSummary(evaluation: GuestEvaluation): AssistantSummary {
+  const { paBreakdown, poBreakdown, maturity } = assistantBreakdowns(evaluation)
+  const pcts = { ...paBreakdown, ...poBreakdown }
+  const ordered = assistantOrderedAspects(paBreakdown, poBreakdown)
+  const standards = computeStandards(evaluation)
+
+  const generalPct = round1(Number(evaluation.general_pct || 0))
+  const openNonconformities = guestState.nonconformities.filter(
+    (nc) => String(nc.status || '').trim().toLowerCase() !== 'cerrada'
+  ).length
+  const highOpenRisks = guestState.risks.filter((risk) => {
+    if (String(risk.type || 'riesgo').trim().toLowerCase() !== 'riesgo') return false
+    const level = assistantRiskLevel(risk)
+    if (level !== 'critico' && level !== 'alto') return false
+    const status = String(risk.status || '').trim().toLowerCase()
+    return status === 'abierto' || status === 'en_tratamiento'
+  }).length
+  const completedStatuses = ['completada', 'completado', 'completed', 'done']
+  const pendingActions = guestState.actionPlans.filter(
+    (plan) => !completedStatuses.includes(String(plan.status || '').trim().toLowerCase())
+  ).length
+  const currentDocuments = guestState.documents.filter(
+    (doc) => String(doc.status || '').trim().toLowerCase() === 'vigente'
+  ).length
+  const overallCompliance = round1(Number(standards.overall_pct || 0))
+
+  const metrics = {
+    general_pct: generalPct,
+    maturity_code: maturity.overall.code || '',
+    maturity_label: maturity.overall.label,
+    overall_compliance: overallCompliance,
+    open_nonconformities: openNonconformities,
+    high_open_risks: highOpenRisks,
+    pending_actions: pendingActions,
+    current_documents: currentDocuments,
+  }
+
+  const summary =
+    `La evaluación alcanza ${assistantFmt(generalPct)}% (nivel ${metrics.maturity_code} ${metrics.maturity_label}) ` +
+    `y el cumplimiento ISO referencial es ${assistantFmt(overallCompliance)}%. Hay ${openNonconformities} no conformidades abiertas, ` +
+    `${highOpenRisks} riesgos altos o críticos abiertos y ${pendingActions} planes de acción pendientes.`
+
+  let highlights: string[] = []
+  let priorities: string[] = []
+  if (ordered.length > 0) {
+    const best = ordered.reduce((selected, name) => (pcts[name] > pcts[selected] ? name : selected), ordered[0])
+    const worst = ordered.reduce((selected, name) => (pcts[name] < pcts[selected] ? name : selected), ordered[0])
+    highlights = [
+      `Fortaleza principal: ${best} (${assistantFmt(pcts[best])}%).`,
+      `Mayor brecha: ${worst} (${assistantFmt(pcts[worst])}%).`,
+    ]
+    priorities = ordered
+      .map((name, idx) => ({ name, idx, pct: pcts[name] }))
+      .filter((item) => item.pct < 60)
+      .sort((a, b) => a.pct - b.pct || a.idx - b.idx)
+      .slice(0, 3)
+      .map((item) => assistantRecommendationFor(item.name))
+  }
+
+  return {
+    source: 'reglas',
+    evaluation_id: evaluation.id,
+    summary,
+    highlights,
+    priorities,
+    metrics,
+  }
+}
+
+export function buildAssistantRootCause(title: string): AssistantRootCause {
+  const trimmed = title.trim()
+  return {
+    source: 'reglas',
+    method: '5_porques',
+    five_whys: [
+      '¿Qué ocurrió y dónde se detectó?',
+      '¿Por qué se produjo esa situación?',
+      '¿Por qué no se detectó a tiempo?',
+      '¿Por qué el control existente no lo evitó?',
+      '¿Qué práctica o estándar falta y debe definirse?',
+    ],
+    root_cause_guess: 'Falta de estandarización del proceso y control insuficiente de registros.',
+    ishikawa_category: 'metodo',
+    corrective_action: `Estandarizar y documentar el control relacionado con: ${trimmed}.`,
+    preventive_action: 'Definir un control preventivo y verificar su eficacia en la próxima revisión.',
+  }
 }
 
 export function parseDueDateMs(value: string | null | undefined): number | null {

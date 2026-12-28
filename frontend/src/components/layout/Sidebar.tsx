@@ -20,6 +20,8 @@ import {
   ClipboardCheck,
   FileText,
   Truck,
+  GraduationCap,
+  Sparkles,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -37,6 +39,7 @@ const navGroups: Array<{ label: string; items: NavItem[] }> = [
       { to: '/evaluate', icon: ClipboardList, label: 'Nueva Evaluacion' },
       { to: '/results', icon: BarChart3, label: 'Resultados' },
       { to: '/history', icon: History, label: 'Historial' },
+      { to: '/assistant', icon: Sparkles, label: 'Asistente' },
     ],
   },
   {
@@ -58,6 +61,12 @@ const navGroups: Array<{ label: string; items: NavItem[] }> = [
       { to: '/audits', icon: ClipboardCheck, label: 'Auditorías' },
       { to: '/documents', icon: FileText, label: 'Documentos' },
       { to: '/suppliers', icon: Truck, label: 'Proveedores' },
+    ],
+  },
+  {
+    label: 'Personas',
+    items: [
+      { to: '/training', icon: GraduationCap, label: 'Formación' },
     ],
   },
   {
@@ -92,6 +101,8 @@ const iconMap: Record<string, LucideIcon> = {
   ClipboardCheck,
   FileText,
   Truck,
+  GraduationCap,
+  Sparkles,
 }
 
 export function Sidebar({ collapsed, overdueCount = 0, adminLinks = [] }: SidebarProps) {

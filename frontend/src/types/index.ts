@@ -320,12 +320,107 @@ export interface DocumentRecord {
   review_date?: string | null
   created_at?: string
   updated_at?: string
+  acknowledgments_count?: number
 }
 
 export type DocumentInput = Omit<
   DocumentRecord,
-  'id' | 'owner_id' | 'approved_at' | 'created_at' | 'updated_at'
+  'id' | 'owner_id' | 'approved_at' | 'created_at' | 'updated_at' | 'acknowledgments_count'
 >
+
+// Document acknowledgments (acuses de lectura) — Roadmap Phase 3 (S2)
+export interface DocumentAcknowledgment {
+  id: string
+  owner_id?: string
+  document_id: string
+  reader_name: string
+  reader_email?: string | null
+  notes?: string | null
+  acknowledged_at: string
+}
+
+export interface DocumentAcknowledgmentInput {
+  reader_name: string
+  reader_email?: string | null
+  notes?: string | null
+}
+
+// Training & competence (S1) — Roadmap Phase 3
+export type TrainingModality = 'presencial' | 'virtual' | 'mixta'
+export type TrainingStatus = 'planificado' | 'en_curso' | 'completado' | 'cancelado'
+
+export interface TrainingRecord {
+  id: string
+  owner_id?: string
+  course_name: string
+  participant_name: string
+  role?: string | null
+  category?: string | null
+  modality: TrainingModality
+  provider?: string | null
+  planned_date?: string | null
+  completion_date?: string | null
+  hours: number
+  status: TrainingStatus
+  score?: number | null
+  certificate_url?: string | null
+  observations?: string | null
+  created_at?: string
+  updated_at?: string
+}
+
+export type TrainingInput = Omit<TrainingRecord, 'id' | 'owner_id' | 'created_at' | 'updated_at'>
+
+// Improvement assistant (S3) — deterministic rules, human-review suggestions
+export interface AssistantActionPlanDraft {
+  source: 'reglas'
+  evaluation_id: string
+  aspect: string
+  current_pct: number
+  maturity_code: string
+  rationale: string
+  draft: {
+    title: string
+    action: string
+    why: string
+    where: string
+    how: string
+    how_much: string
+    responsible: string
+    progress: number
+    due_date: string
+  }
+}
+
+export interface AssistantSummaryMetrics {
+  general_pct: number
+  maturity_code: string
+  maturity_label: string
+  overall_compliance: number
+  open_nonconformities: number
+  high_open_risks: number
+  pending_actions: number
+  current_documents: number
+}
+
+export interface AssistantSummary {
+  source: 'reglas'
+  evaluation_id: string
+  summary: string
+  highlights: string[]
+  priorities: string[]
+  metrics: AssistantSummaryMetrics
+}
+
+export interface AssistantRootCause {
+  source: 'reglas'
+  method: '5_porques'
+  five_whys: string[]
+  root_cause_guess: string
+  ishikawa_category: IshikawaCategory
+  corrective_action: string
+  preventive_action: string
+}
 
 // Suppliers types (S5)
 export type SupplierStatus = 'homologado' | 'en_evaluacion' | 'rechazado' | 'suspendido'

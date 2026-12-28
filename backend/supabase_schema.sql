@@ -54,6 +54,51 @@ CREATE TABLE IF NOT EXISTS public_links (
 
 CREATE INDEX IF NOT EXISTS public_links_owner_id_idx ON public_links (owner_id);
 
+-- API_TOKENS (hashed personal API tokens)
+CREATE TABLE IF NOT EXISTS api_tokens (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    owner_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE,
+    token_prefix TEXT NOT NULL,
+    last_used_at TIMESTAMPTZ,
+    revoked_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS api_tokens_owner_id_idx ON api_tokens (owner_id);
+
+-- WEBHOOKS (event subscriptions with signed deliveries)
+CREATE TABLE IF NOT EXISTS webhooks (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    owner_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    url TEXT NOT NULL,
+    secret TEXT NOT NULL,
+    events JSONB NOT NULL DEFAULT '[]'::jsonb,
+    active BOOLEAN NOT NULL DEFAULT true,
+    created_at TIMESTAMPTZ DEFAULT now(),
+    updated_at TIMESTAMPTZ DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS webhooks_owner_id_idx ON webhooks (owner_id);
+
+-- WEBHOOK_DELIVERIES (delivery audit log)
+CREATE TABLE IF NOT EXISTS webhook_deliveries (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    owner_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+    webhook_id UUID NOT NULL REFERENCES webhooks(id) ON DELETE CASCADE,
+    event TEXT NOT NULL,
+    payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+    status_code INTEGER,
+    success BOOLEAN NOT NULL DEFAULT false,
+    error TEXT,
+    created_at TIMESTAMPTZ DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS webhook_deliveries_owner_id_idx ON webhook_deliveries (owner_id);
+CREATE INDEX IF NOT EXISTS webhook_deliveries_webhook_id_idx ON webhook_deliveries (webhook_id);
+
 -- EVALUATIONS (PA/PO evaluations)
 CREATE TABLE IF NOT EXISTS evaluations (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -370,6 +415,9 @@ CREATE TRIGGER on_auth_user_created
 ALTER TABLE profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE sites ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public_links ENABLE ROW LEVEL SECURITY;
+ALTER TABLE api_tokens ENABLE ROW LEVEL SECURITY;
+ALTER TABLE webhooks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE webhook_deliveries ENABLE ROW LEVEL SECURITY;
 ALTER TABLE evaluations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE processes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE action_plans ENABLE ROW LEVEL SECURITY;
@@ -436,6 +484,60 @@ CREATE POLICY "public_links_update_own" ON public_links
     WITH CHECK (owner_id = (SELECT auth.uid()));
 DROP POLICY IF EXISTS "public_links_delete_own" ON public_links;
 CREATE POLICY "public_links_delete_own" ON public_links
+    FOR DELETE TO authenticated
+    USING (owner_id = (SELECT auth.uid()));
+
+DROP POLICY IF EXISTS "api_tokens_select_own" ON api_tokens;
+CREATE POLICY "api_tokens_select_own" ON api_tokens
+    FOR SELECT TO authenticated
+    USING (owner_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS "api_tokens_insert_own" ON api_tokens;
+CREATE POLICY "api_tokens_insert_own" ON api_tokens
+    FOR INSERT TO authenticated
+    WITH CHECK (owner_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS "api_tokens_update_own" ON api_tokens;
+CREATE POLICY "api_tokens_update_own" ON api_tokens
+    FOR UPDATE TO authenticated
+    USING (owner_id = (SELECT auth.uid()))
+    WITH CHECK (owner_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS "api_tokens_delete_own" ON api_tokens;
+CREATE POLICY "api_tokens_delete_own" ON api_tokens
+    FOR DELETE TO authenticated
+    USING (owner_id = (SELECT auth.uid()));
+
+DROP POLICY IF EXISTS "webhooks_select_own" ON webhooks;
+CREATE POLICY "webhooks_select_own" ON webhooks
+    FOR SELECT TO authenticated
+    USING (owner_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS "webhooks_insert_own" ON webhooks;
+CREATE POLICY "webhooks_insert_own" ON webhooks
+    FOR INSERT TO authenticated
+    WITH CHECK (owner_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS "webhooks_update_own" ON webhooks;
+CREATE POLICY "webhooks_update_own" ON webhooks
+    FOR UPDATE TO authenticated
+    USING (owner_id = (SELECT auth.uid()))
+    WITH CHECK (owner_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS "webhooks_delete_own" ON webhooks;
+CREATE POLICY "webhooks_delete_own" ON webhooks
+    FOR DELETE TO authenticated
+    USING (owner_id = (SELECT auth.uid()));
+
+DROP POLICY IF EXISTS "webhook_deliveries_select_own" ON webhook_deliveries;
+CREATE POLICY "webhook_deliveries_select_own" ON webhook_deliveries
+    FOR SELECT TO authenticated
+    USING (owner_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS "webhook_deliveries_insert_own" ON webhook_deliveries;
+CREATE POLICY "webhook_deliveries_insert_own" ON webhook_deliveries
+    FOR INSERT TO authenticated
+    WITH CHECK (owner_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS "webhook_deliveries_update_own" ON webhook_deliveries;
+CREATE POLICY "webhook_deliveries_update_own" ON webhook_deliveries
+    FOR UPDATE TO authenticated
+    USING (owner_id = (SELECT auth.uid()))
+    WITH CHECK (owner_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS "webhook_deliveries_delete_own" ON webhook_deliveries;
+CREATE POLICY "webhook_deliveries_delete_own" ON webhook_deliveries
     FOR DELETE TO authenticated
     USING (owner_id = (SELECT auth.uid()));
 

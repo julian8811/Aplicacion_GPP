@@ -1,5 +1,5 @@
 from fastapi import APIRouter
-from app.api import evaluations, results, action_plans, matrices, pdf, recommendations, profiles, drafts, exports, notifications, templates, comparison, export, schedules, benchmarks, processes, standards, risks, nonconformities, audits, documents, suppliers, training, assistant, sites, links, uploads
+from app.api import evaluations, results, action_plans, matrices, pdf, recommendations, profiles, drafts, exports, notifications, templates, comparison, export, schedules, benchmarks, processes, standards, risks, nonconformities, audits, documents, suppliers, training, assistant, sites, links, uploads, api_tokens, webhooks
 from app.auth.router import router as auth_router
 
 api_router = APIRouter(prefix="/api")
@@ -34,3 +34,5 @@ api_router.include_router(uploads.router)
 api_router.include_router(sites.router)
 api_router.include_router(links.router)
 api_router.include_router(links.public_router)
+api_router.include_router(api_tokens.router)
+api_router.include_router(webhooks.router)

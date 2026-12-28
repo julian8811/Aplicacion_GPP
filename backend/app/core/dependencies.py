@@ -1,3 +1,5 @@
+import hashlib
+from datetime import datetime, timezone
 from typing import Optional
 from fastapi import Header, HTTPException, Request
 from app.core.supabase import get_db, get_supabase_client
@@ -5,29 +7,14 @@ from app.core.supabase import get_db, get_supabase_client
 VALID_ROLES = {"owner", "editor", "admin"}
 
 
-async def get_current_user(authorization: Optional[str] = Header(None)) -> dict:
+def _resolve_profile_fields(user_id, default_email: str = "") -> tuple:
+    """Resolve role, email, and establishment name from the profile table.
+
+    Roles are never read from user-controlled metadata; an unknown or missing
+    profile stays at the safe 'editor' role.
     """
-    Validates the JWT token from Authorization header and returns the user.
-    Role, email, and establishment name come from the profiles table when
-    available. Roles are never read from user-controlled metadata; when the
-    profile is missing the user is treated as 'editor'.
-    Raises 401 if token is missing or invalid.
-    """
-    if not authorization or not authorization.startswith("Bearer "):
-        raise HTTPException(status_code=401, detail="Not authenticated")
-
-    token = authorization[7:]
-
-    try:
-        supabase = get_supabase_client()
-        session_response = supabase.auth.set_session(access_token=token, refresh_token="")
-        user = session_response.user
-    except Exception:
-        raise HTTPException(status_code=401, detail="Invalid or expired token")
-
-    user_metadata = getattr(user, "user_metadata", None) or {}
     role = "editor"
-    email = user.email or user_metadata.get("email") or ""
+    email = default_email or ""
     establishment_name = None
 
     try:
@@ -35,7 +22,7 @@ async def get_current_user(authorization: Optional[str] = Header(None)) -> dict:
             get_db()
             .table("profiles")
             .select("role", "establishment_name", "email")
-            .eq("id", user.id)
+            .eq("id", user_id)
             .execute()
         )
         if profile_response.data:
@@ -49,6 +36,77 @@ async def get_current_user(authorization: Optional[str] = Header(None)) -> dict:
     except Exception:
         # Profile lookup is best-effort; privilege stays at the safe editor role.
         pass
+
+    return role, email, establishment_name
+
+
+def _authenticate_api_token(token: str) -> dict:
+    """Resolve a personal API token (gpp_*) into a user dict."""
+    token_hash = hashlib.sha256(token.encode()).hexdigest()
+    try:
+        response = (
+            get_db()
+            .table("api_tokens")
+            .select("*")
+            .eq("token_hash", token_hash)
+            .execute()
+        )
+    except Exception:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+
+    if not response.data:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+
+    token_row = response.data[0]
+    if token_row.get("revoked_at") is not None:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+
+    owner_id = token_row.get("owner_id")
+
+    try:
+        get_db().table("api_tokens").update(
+            {"last_used_at": datetime.now(timezone.utc).isoformat()}
+        ).eq("id", token_row.get("id")).execute()
+    except Exception:
+        # last_used_at is best-effort and never blocks authentication.
+        pass
+
+    role, email, establishment_name = _resolve_profile_fields(owner_id, "")
+    return {
+        "id": owner_id,
+        "email": email,
+        "role": role,
+        "establishment_name": establishment_name,
+        "auth_method": "api_token",
+    }
+
+
+async def get_current_user(authorization: Optional[str] = Header(None)) -> dict:
+    """
+    Validates the JWT or personal API token from Authorization header and
+    returns the user. Role, email, and establishment name come from the
+    profiles table when available. Roles are never read from user-controlled
+    metadata; when the profile is missing the user is treated as 'editor'.
+    Raises 401 if token is missing or invalid.
+    """
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+
+    token = authorization[7:]
+
+    if token.startswith("gpp_"):
+        return _authenticate_api_token(token)
+
+    try:
+        supabase = get_supabase_client()
+        session_response = supabase.auth.set_session(access_token=token, refresh_token="")
+        user = session_response.user
+    except Exception:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+
+    user_metadata = getattr(user, "user_metadata", None) or {}
+    default_email = user.email or user_metadata.get("email") or ""
+    role, email, establishment_name = _resolve_profile_fields(user.id, default_email)
 
     return {
         "id": user.id,

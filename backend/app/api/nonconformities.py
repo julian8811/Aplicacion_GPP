@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field, model_validator
 from app.api._ownership import ensure_owned
 from app.core.dependencies import get_current_user
 from app.core.supabase import get_db
+from app.webhooks import dispatch_event
 
 router = APIRouter(prefix="/nonconformities", tags=["nonconformities"])
 
@@ -77,6 +78,18 @@ class NonconformityUpdate(BaseModel):
         return self
 
 
+def _nonconformity_event_payload(row) -> dict:
+    row = row or {}
+    return {
+        "nonconformity_id": row.get("id"),
+        "title": row.get("title"),
+        "status": row.get("status"),
+        "severity": row.get("severity"),
+        "source": row.get("source"),
+        "closed_at": row.get("closed_at"),
+    }
+
+
 @router.get("")
 async def list_nonconformities(user: dict = Depends(get_current_user)):
     """List nonconformities owned by the current user ordered by created_at desc."""
@@ -110,7 +123,17 @@ async def create_nonconformity(
     payload["closed_at"] = _now_iso() if payload["status"] == "cerrada" else None
     payload["owner_id"] = user["id"]
     response = supabase.table("nonconformities").insert(payload).execute()
-    return response.data[0] if response.data else None
+    new_row = response.data[0] if response.data else None
+    try:
+        dispatch_event(
+            supabase,
+            user["id"],
+            "nonconformity.created",
+            _nonconformity_event_payload(new_row),
+        )
+    except Exception:
+        pass
+    return new_row
 
 
 @router.get("/{nonconformity_id}")
@@ -186,7 +209,17 @@ async def update_nonconformity(
         .eq("owner_id", user["id"])
         .execute()
     )
-    return updated.data[0] if updated.data else None
+    updated_row = updated.data[0] if updated.data else None
+    try:
+        dispatch_event(
+            supabase,
+            user["id"],
+            "nonconformity.updated",
+            _nonconformity_event_payload(updated_row),
+        )
+    except Exception:
+        pass
+    return updated_row
 
 
 @router.delete("/{nonconformity_id}")

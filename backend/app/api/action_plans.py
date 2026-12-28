@@ -1,6 +1,7 @@
 from fastapi import APIRouter, HTTPException, Depends, Query
 from app.core.dependencies import get_current_user
 from app.core.supabase import get_db
+from app.webhooks import dispatch_event
 from pydantic import BaseModel, Field
 from typing import Optional
 from datetime import datetime, timedelta
@@ -54,6 +55,17 @@ def _send_action_plan_reminder(user, plan):
     except Exception as e:
         import logging
         logging.getLogger(__name__).warning(f"Failed to send action plan reminder: {e}")
+
+
+def _action_plan_event_payload(row) -> dict:
+    row = row or {}
+    return {
+        "action_plan_id": row.get("id"),
+        "evaluation_id": row.get("evaluation_id"),
+        "status": row.get("status"),
+        "progress": row.get("progress"),
+        "title": row.get("title") or row.get("action") or "",
+    }
 
 
 class ActionPlanCreate(BaseModel):
@@ -164,6 +176,16 @@ async def create_action_plan(data: ActionPlanCreate, user: dict = Depends(get_cu
     response = supabase.table("action_plans").insert(plan_data).execute()
     new_plan = response.data[0] if response.data else None
 
+    try:
+        dispatch_event(
+            supabase,
+            user["id"],
+            "action_plan.created",
+            _action_plan_event_payload(new_plan),
+        )
+    except Exception:
+        pass
+
     # Trigger reminder email only when due, open and enabled by the user
     if _should_send_reminder(supabase, user, new_plan):
         _send_action_plan_reminder(user, new_plan)
@@ -205,6 +227,16 @@ async def update_action_plan(
         .execute()
     )
     updated_plan = updated.data[0] if updated.data else None
+
+    try:
+        dispatch_event(
+            supabase,
+            user["id"],
+            "action_plan.updated",
+            _action_plan_event_payload(updated_plan),
+        )
+    except Exception:
+        pass
 
     # Trigger reminder email only when due, open and enabled by the user
     if _should_send_reminder(supabase, user, updated_plan):

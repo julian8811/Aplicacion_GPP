@@ -57,12 +57,14 @@ Branch: `feat/gpp-roadmap-phase3` (from Phase 2 HEAD `b0fd079`) · Delivery stra
 
 ## Tasks
 
-- T1 · S1–S3(backend), migration 011/base schema, tests · delegated (gentle-ai-worker A) · pending — surfaces `backend/**`, `supabase/**`.
-- T2 · S1–S3(frontend) pages/hooks/sidebar/routes/guest parity · delegated (gentle-ai-worker B) · pending — surfaces `frontend/**`.
-- T3 · S4 · inline · pending — parent seam review, commits, Docker rebuild, Playwright verification, independent verifier.
+- T1 · S1–S3(backend), migration 011/base schema, tests · delegated (gentle-ai-worker A) · done — commit `302c4db`; migration 011 (training + acknowledgments RLS), training CRUD, document acks/counts/cascade, deterministic assistant endpoints, 16 new tests (118 total green). Route trigger: parallel units in one turn; surfaces `backend/**`, `supabase/**`.
+- T2 · S1–S3(frontend) pages/hooks/sidebar/routes/guest parity · delegated (gentle-ai-worker B) · done — commit `ab11bdb`; TrainingPage, Documents ack modal/counts, AssistantPage, hooks, sidebar/routes, guest parity, build green. Route trigger: parallel units in one turn; surfaces `frontend/**`.
+- T3 · S4 · inline · done — parent seam review, Docker rebuild, Playwright 28/28 green (1440/1920/390 overflow=0, no console errors), independent verifier PASS with 4 regression probes added (commit `d53e19d`; backend 122 tests green).
 
 ## Log
 
 - L1 (2026-12-28, verbatim user request): "sigue"
 - L2 Decision: continue with next roadmap block (Formación/competencias, acuses de lectura documental, Asistente de mejora determinista) on branch `feat/gpp-roadmap-phase3` from Phase 2 HEAD `b0fd079`. Remaining Phase 3 items (multi-site, public self-assessment, API/webhooks/MCP, uploads/Storage, real LLM) stay out of scope for this block.
 - L3 Contract: exact schemas/endpoints/computed/count/cascade rules and deterministic assistant templates in S1–S3 above; guest adapter mirrors all endpoints/validation/outputs.
+- L4 Verification (parent): backend compileall + 118 tests green; frontend build green; Docker local rebuilt; Playwright 28/28 checks passed (training create/edit/filter/delete, documents acuses count/modal/create/delete, assistant summary/action draft/root cause/links, overflow 0 at 1440/1920/390, no console errors).
+- L5 Independent verifier: PASS — migration 011/base schema applied twice on scratch PostgreSQL 16 (both tables, CHECKs/FKs/indexes, 8 RLS policies, own/foreign access, document delete cascade acks), ownership/validation/acks/counts/cascade and existing document flows PASS, assistant contracts/ownership/aspect 422/latest resolution/metrics PASS, guest/backend parity exact across seeded and synthetic evaluations, backend 118 tests + frontend build green. No blockers. Advisories: ack INSERT RLS checks owner_id only (direct Supabase client could reference another user's document_id; backend API blocks with owner-doc 404); guest trims names/accepts numeric role/email/notes vs backend validation; pre-existing guest PA/PO matrix subset. Added 4 verifier probes as `backend/tests/test_roadmap_phase3_verifier_probes.py` (backend now 122 passed). README updated with Phase 3A modules and migration 011. Remaining rollout items: multi-site, public self-assessment links, API/webhooks/MCP, uploads/Storage, real LLM provider.

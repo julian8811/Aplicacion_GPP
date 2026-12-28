@@ -2,7 +2,7 @@
 
 Aplicación web para evaluar, visualizar y dar seguimiento a la **Gestión Por Procesos (GPP)** del Colegio Mayor de Antioquia. Incluye evaluación por matrices administrativas y operativas, resultados con gráficos, planes de acción, benchmarking, plantillas, programación de recordatorios y exportación a PDF/Excel.
 
-Además incorpora los módulos de las **Fases 1 y 2** del roadmap: madurez N1–N5, mapa de procesos, planes de acción 5W2H con vistas Tabla/Kanban/Gantt, dashboard analítico, cumplimiento ISO 9001 referencial, riesgos y oportunidades, no conformidades/CAPA, auditorías internas con hallazgos, control documental con versiones y evaluación de proveedores. La **Fase 3A** suma formación/competencias, acuses de lectura documental y un asistente de mejora determinista (resumen, borrador de plan de acción y análisis de causa raíz). La **Fase 3B** agrega sedes/unidades y autoevaluación pública mediante enlaces con token y formulario anónimo. La **Fase 3C** suma subida de archivos a Storage y LLM opcional para el asistente; la **Fase 3D** agrega tokens personales de API y webhooks firmados (HMAC) con despacho de eventos. Todo está disponible también en modo invitado con datos de ejemplo.
+Además incorpora los módulos de las **Fases 1 y 2** del roadmap: madurez N1–N5, mapa de procesos, planes de acción 5W2H con vistas Tabla/Kanban/Gantt, dashboard analítico, cumplimiento ISO 9001 referencial, riesgos y oportunidades, no conformidades/CAPA, auditorías internas con hallazgos, control documental con versiones y evaluación de proveedores. La **Fase 3A** suma formación/competencias, acuses de lectura documental y un asistente de mejora determinista (resumen, borrador de plan de acción y análisis de causa raíz). La **Fase 3B** agrega sedes/unidades y autoevaluación pública mediante enlaces con token y formulario anónimo. La **Fase 3C** suma subida de archivos a Storage y LLM opcional para el asistente; la **Fase 3D** agrega tokens personales de API y webhooks firmados (HMAC) con despacho de eventos; la **Fase 3E** incorpora invitaciones/roles (con rol `viewer` de solo lectura) y un servidor MCP JSON-RPC de solo lectura. Todo está disponible también en modo invitado con datos de ejemplo.
 
 ## Stack
 
@@ -43,6 +43,9 @@ docker-compose.yml  Backend (8000) + frontend (8080)
 | `/self-assessment/:token` | Formulario público anónimo de autoevaluación (7 aspectos) | `/api/public/links/{token}` |
 | `/api-tokens` | Tokens personales de API (se muestran una sola vez, hash en BD) | `/api/api-tokens` |
 | `/webhooks` | Webhooks firmados con HMAC, prueba y registro de entregas | `/api/webhooks` |
+| `/team` | Equipo e invitaciones por rol (admin/editor/viewer) | `/api/invitations` |
+| `/accept-invitation/:token` | Aceptación pública de invitación por token | `/api/invitations/token/{token}` |
+| MCP `/api/mcp` | Servidor MCP JSON-RPC 2.0 de solo lectura (JWT o token de API) | `/api/mcp` |
 
 El dashboard muestra tendencia, radar de aspectos y un resumen del sistema de gestión. Las evaluaciones pueden asociarse opcionalmente a una sede y las enviadas desde enlaces públicos quedan registradas en el historial con su respondiente. El modo invitado (`?mode=guest`) replica validaciones, reglas de negocio y datos de ejemplo sin requerir Supabase. Las sugerencias del asistente son orientativas (`source: reglas` o `source: llm` si está configurado un proveedor) y requieren revisión humana antes de convertirlas en planes o no conformidades. Los archivos de Documentos se suben al bucket configurado; en modo invitado la subida se simula localmente con una URL temporal.
 
@@ -55,8 +58,27 @@ Las migraciones están en `supabase/migrations/` y deben aplicarse en orden. Par
 - `011_roadmap_phase3.sql`: tablas `training_records` y `document_acknowledgments` (con RLS por propietario).
 - `012_roadmap_phase3b.sql`: tablas `sites` y `public_links` (con RLS), y columnas `site_id`, `public_link_id` y `respondent_name` en `evaluations`.
 - `013_roadmap_phase3d.sql`: tablas `api_tokens`, `webhooks` y `webhook_deliveries` (con RLS).
+- `014_roadmap_phase3e.sql`: tabla `invitations` (con RLS).
 
 Todas las migraciones de roadmap son idempotentes y seguras de re-ejecutar. Los tokens de API se envían como `Authorization: Bearer gpp_...` (solo se guarda su hash SHA-256); los webhooks reciben eventos firmados con `X-GPP-Signature: sha256=<HMAC-SHA256 del cuerpo>`. Los envíos del formulario público se insertan desde el backend usando el cliente de servidor, por lo que en producción se requiere `SUPABASE_SERVICE_KEY`. Aplicarlas con la CLI de Supabase (`supabase db push`) o ejecutando el SQL en el editor del proyecto. El esquema base para instalaciones nuevas está en `backend/supabase_schema.sql`.
+
+## MCP, roles e invitaciones
+
+- **MCP JSON-RPC 2.0:** `POST /api/mcp` con `Authorization: Bearer <JWT o token gpp_...>`. Soporta `initialize`, `notifications/initialized`, `ping`, `tools/list` y `tools/call` con herramientas de solo lectura y alcance del propietario: `get_summary`, `list_nonconformities`, `list_risks` y `list_action_plans`.
+  ```bash
+  # Inicializar sesión MCP
+  curl -X POST "$API_URL/api/mcp" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+    -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}'
+
+  # Listar herramientas disponibles
+  curl -X POST "$API_URL/api/mcp" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+    -d '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
+
+  # Invocar get_summary (sin evaluation_id usa la última evaluación del propietario)
+  curl -X POST "$API_URL/api/mcp" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+    -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_summary","arguments":{}}}'
+  ```
+- **Roles:** `owner`, `admin` y `editor` pueden operar; `viewer` es de solo lectura (bloquea POST/PUT/PATCH/DELETE salvo login, aceptación de invitación y MCP). Las invitaciones se gestionan desde `/team` por `owner`/`admin`; el invitado acepta en `/accept-invitation/:token` con su correo. No comparte datos entre usuarios: cada cuenta sigue siendo dueña de sus registros.
 
 ## Inicio rápido (desarrollo local)
 

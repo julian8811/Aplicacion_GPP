@@ -37,6 +37,8 @@ import app.api.links as links_module
 import app.api.uploads as uploads_module
 import app.api.api_tokens as api_tokens_module
 import app.api.webhooks as webhooks_module
+import app.api.invitations as invitations_module
+import app.api.mcp as mcp_module
 import app.auth.router as auth_module
 from app.email.resend_client import resend_client as resend_singleton
 
@@ -242,6 +244,8 @@ def fake_db(monkeypatch):
         uploads_module,
         api_tokens_module,
         webhooks_module,
+        invitations_module,
+        mcp_module,
     ]
     for module in modules:
         monkeypatch.setattr(module, "get_db", lambda: db, raising=False)

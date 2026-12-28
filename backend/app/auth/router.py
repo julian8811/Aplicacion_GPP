@@ -18,7 +18,7 @@ from app.auth.schemas import (
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/auth", tags=["auth"])
 
-VALID_ROLES = {"owner", "editor", "admin"}
+VALID_ROLES = {"owner", "editor", "admin", "viewer"}
 
 
 def _resolve_profile_data(user, profile: Optional[dict]) -> tuple:

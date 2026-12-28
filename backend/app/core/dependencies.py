@@ -4,7 +4,24 @@ from typing import Optional
 from fastapi import Header, HTTPException, Request
 from app.core.supabase import get_db, get_supabase_client
 
-VALID_ROLES = {"owner", "editor", "admin"}
+VALID_ROLES = {"owner", "editor", "admin", "viewer"}
+
+VIEWER_MUTATING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+VIEWER_EXEMPT_PREFIXES = ("/api/auth/", "/api/invitations/token/")
+VIEWER_EXEMPT_PATHS = {"/api/mcp"}
+
+
+def _is_viewer_exempt_path(path: str) -> bool:
+    return path in VIEWER_EXEMPT_PATHS or path.startswith(VIEWER_EXEMPT_PREFIXES)
+
+
+def _enforce_viewer_read_only(user: dict, request: Optional[Request]) -> None:
+    """Deny mutations for viewer role except explicitly exempted paths."""
+    if request is None or user.get("role") != "viewer":
+        return
+    if request.method.upper() in VIEWER_MUTATING_METHODS:
+        if not _is_viewer_exempt_path(request.url.path):
+            raise HTTPException(status_code=403, detail="Read-only role")
 
 
 def _resolve_profile_fields(user_id, default_email: str = "") -> tuple:
@@ -81,13 +98,16 @@ def _authenticate_api_token(token: str) -> dict:
     }
 
 
-async def get_current_user(authorization: Optional[str] = Header(None)) -> dict:
+async def get_current_user(
+    authorization: Optional[str] = Header(None), request: Request = None
+) -> dict:
     """
     Validates the JWT or personal API token from Authorization header and
     returns the user. Role, email, and establishment name come from the
     profiles table when available. Roles are never read from user-controlled
     metadata; when the profile is missing the user is treated as 'editor'.
     Raises 401 if token is missing or invalid.
+    Viewers are read-only: mutating requests outside exempt paths are denied.
     """
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Not authenticated")
@@ -95,7 +115,9 @@ async def get_current_user(authorization: Optional[str] = Header(None)) -> dict:
     token = authorization[7:]
 
     if token.startswith("gpp_"):
-        return _authenticate_api_token(token)
+        user = _authenticate_api_token(token)
+        _enforce_viewer_read_only(user, request)
+        return user
 
     try:
         supabase = get_supabase_client()
@@ -108,12 +130,14 @@ async def get_current_user(authorization: Optional[str] = Header(None)) -> dict:
     default_email = user.email or user_metadata.get("email") or ""
     role, email, establishment_name = _resolve_profile_fields(user.id, default_email)
 
-    return {
+    resolved = {
         "id": user.id,
         "email": email,
         "role": role,
         "establishment_name": establishment_name,
     }
+    _enforce_viewer_read_only(resolved, request)
+    return resolved
 
 
 async def get_optional_user(authorization: Optional[str] = Header(None)) -> Optional[dict]:

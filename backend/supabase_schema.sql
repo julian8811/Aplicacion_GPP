@@ -99,6 +99,22 @@ CREATE TABLE IF NOT EXISTS webhook_deliveries (
 CREATE INDEX IF NOT EXISTS webhook_deliveries_owner_id_idx ON webhook_deliveries (owner_id);
 CREATE INDEX IF NOT EXISTS webhook_deliveries_webhook_id_idx ON webhook_deliveries (webhook_id);
 
+-- INVITATIONS (role invitations with token, status and expiry)
+CREATE TABLE IF NOT EXISTS invitations (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    owner_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+    email TEXT NOT NULL,
+    role TEXT DEFAULT 'editor' CHECK (role IN ('admin', 'editor', 'viewer')),
+    token TEXT NOT NULL UNIQUE,
+    status TEXT DEFAULT 'pendiente' CHECK (status IN ('pendiente', 'aceptada', 'revocada')),
+    expires_at DATE,
+    accepted_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS invitations_owner_id_idx ON invitations (owner_id);
+CREATE UNIQUE INDEX IF NOT EXISTS invitations_token_idx ON invitations (token);
+
 -- EVALUATIONS (PA/PO evaluations)
 CREATE TABLE IF NOT EXISTS evaluations (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -418,6 +434,7 @@ ALTER TABLE public_links ENABLE ROW LEVEL SECURITY;
 ALTER TABLE api_tokens ENABLE ROW LEVEL SECURITY;
 ALTER TABLE webhooks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE webhook_deliveries ENABLE ROW LEVEL SECURITY;
+ALTER TABLE invitations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE evaluations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE processes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE action_plans ENABLE ROW LEVEL SECURITY;
@@ -538,6 +555,24 @@ CREATE POLICY "webhook_deliveries_update_own" ON webhook_deliveries
     WITH CHECK (owner_id = (SELECT auth.uid()));
 DROP POLICY IF EXISTS "webhook_deliveries_delete_own" ON webhook_deliveries;
 CREATE POLICY "webhook_deliveries_delete_own" ON webhook_deliveries
+    FOR DELETE TO authenticated
+    USING (owner_id = (SELECT auth.uid()));
+
+DROP POLICY IF EXISTS "invitations_select_own" ON invitations;
+CREATE POLICY "invitations_select_own" ON invitations
+    FOR SELECT TO authenticated
+    USING (owner_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS "invitations_insert_own" ON invitations;
+CREATE POLICY "invitations_insert_own" ON invitations
+    FOR INSERT TO authenticated
+    WITH CHECK (owner_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS "invitations_update_own" ON invitations;
+CREATE POLICY "invitations_update_own" ON invitations
+    FOR UPDATE TO authenticated
+    USING (owner_id = (SELECT auth.uid()))
+    WITH CHECK (owner_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS "invitations_delete_own" ON invitations;
+CREATE POLICY "invitations_delete_own" ON invitations
     FOR DELETE TO authenticated
     USING (owner_id = (SELECT auth.uid()));
 

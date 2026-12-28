@@ -1555,8 +1555,127 @@ function handleDocumentAcknowledgments(
   return ok(config, { message: 'Deleted successfully' })
 }
 
+// ── Roadmap Phase 3C: guest file uploads (S1 parity) ───────────────────────
+
+const UPLOAD_MAX_BYTES = 5 * 1024 * 1024
+const UPLOAD_FOLDER_PATTERN = /^[a-z0-9_-]{1,30}$/
+const UPLOAD_CONTENT_TYPES: Record<string, string> = {
+  pdf: 'application/pdf',
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  webp: 'image/webp',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  xls: 'application/vnd.ms-excel',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  doc: 'application/msword',
+  csv: 'text/csv',
+  txt: 'text/plain',
+}
+
+function uploadUuid(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID().replace(/-/g, '')
+  }
+  const hex = '0123456789abcdef'
+  let out = ''
+  for (let index = 0; index < 32; index += 1) {
+    out += hex[Math.floor(Math.random() * 16)]
+  }
+  return out
+}
+
+function readAsDataUrl(file: Blob, contentType: string): Promise<string | null> {
+  if (typeof FileReader !== 'undefined') {
+    return new Promise((resolve) => {
+      try {
+        const reader = new FileReader()
+        reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null)
+        reader.onerror = () => resolve(null)
+        reader.readAsDataURL(file)
+      } catch {
+        resolve(null)
+      }
+    })
+  }
+  const BufferCtor = (
+    globalThis as {
+      Buffer?: { from: (input: ArrayBuffer) => { toString: (encoding: string) => string } }
+    }
+  ).Buffer
+  if (BufferCtor && typeof file.arrayBuffer === 'function') {
+    return file
+      .arrayBuffer()
+      .then((buffer) => `data:${contentType};base64,${BufferCtor.from(buffer).toString('base64')}`)
+      .catch(() => null)
+  }
+  return Promise.resolve(null)
+}
+
+async function uploadFileUrl(file: Blob, contentType: string): Promise<string> {
+  try {
+    if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+      return URL.createObjectURL(file)
+    }
+  } catch {
+    // Fall through to the data URL fallback.
+  }
+  const dataUrl = await readAsDataUrl(file, contentType)
+  return dataUrl ?? `data:${contentType};base64,`
+}
+
+async function handleUploads(config: InternalAxiosRequestConfig): Promise<AxiosResponse> {
+  const data = config.data as unknown
+  if (typeof FormData === 'undefined' || !(data instanceof FormData)) {
+    return await fail(config, 422, 'File is required')
+  }
+  let folder = 'general'
+  if (data.has('folder')) {
+    const rawFolder = data.get('folder')
+    if (typeof rawFolder !== 'string' || !UPLOAD_FOLDER_PATTERN.test(rawFolder)) {
+      return await fail(config, 422, 'Invalid folder')
+    }
+    folder = rawFolder
+  }
+  const rawFile = data.get('file')
+  if (!rawFile || typeof rawFile === 'string' || typeof (rawFile as Blob).size !== 'number') {
+    return await fail(config, 422, 'File is required')
+  }
+  const file = rawFile as File
+  const rawName = typeof file.name === 'string' ? file.name : ''
+  const baseName = rawName.split(/[\\/]/).pop() || ''
+  const dotIndex = baseName.lastIndexOf('.')
+  const ext = dotIndex >= 0 ? baseName.slice(dotIndex + 1).toLowerCase() : ''
+  const contentType = Object.prototype.hasOwnProperty.call(UPLOAD_CONTENT_TYPES, ext)
+    ? UPLOAD_CONTENT_TYPES[ext]
+    : null
+  if (!contentType) {
+    return await fail(config, 422, 'Unsupported file type')
+  }
+  if (file.size <= 0) {
+    return await fail(config, 422, 'File is empty')
+  }
+  if (file.size > UPLOAD_MAX_BYTES) {
+    return await fail(config, 413, 'File too large')
+  }
+  const url = await uploadFileUrl(file, contentType)
+  return ok(config, {
+    path: `guest/${folder}/${uploadUuid()}.${ext}`,
+    url,
+    bucket: 'guest',
+    filename: baseName || `upload.${ext}`,
+    content_type: contentType,
+    size: file.size,
+  })
+}
+
 export async function guestAdapter(config: InternalAxiosRequestConfig): Promise<AxiosResponse> {
   const { path, method, query, segments, body } = parseRequest(config)
+
+  // File uploads (Roadmap Phase 3C S1)
+  if (method === 'post' && segments.length === 1 && segments[0] === 'uploads') {
+    return handleUploads(config)
+  }
 
   // Matrices
   if (method === 'get' && segments.length === 1 && segments[0] === 'matrices') {

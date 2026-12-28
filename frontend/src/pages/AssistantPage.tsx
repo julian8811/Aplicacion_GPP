@@ -49,6 +49,23 @@ function extractErrorMessage(error: unknown, fallback: string): string {
   return fallback
 }
 
+function SourceBadge({ source, testId }: { source: 'reglas' | 'llm'; testId: string }) {
+  const isLlm = source === 'llm'
+  return (
+    <span
+      data-testid={testId}
+      data-source={source}
+      className={
+        isLlm
+          ? 'inline-flex items-center rounded-full border border-colmayor-teal-200 bg-colmayor-teal-50 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-colmayor-teal-800'
+          : 'inline-flex items-center rounded-full border border-border bg-white px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-muted-foreground'
+      }
+    >
+      {isLlm ? 'Fuente: IA (LLM)' : 'Fuente: Reglas deterministas'}
+    </span>
+  )
+}
+
 function ErrorAlert({ message }: { message: string }) {
   return (
     <div className="flex items-start gap-2 rounded-xl border border-error/25 bg-error/10 px-4 py-3 text-sm text-error">
@@ -293,6 +310,9 @@ export function AssistantPage() {
               />
             ) : summaryData ? (
               <>
+                <div className="flex flex-wrap items-center gap-2">
+                  <SourceBadge source={summaryData.source} testId="assistant-summary-source" />
+                </div>
                 <p className="break-words text-sm leading-relaxed text-foreground">
                   {summaryData.summary}
                 </p>
@@ -394,6 +414,9 @@ export function AssistantPage() {
               />
             ) : draftData ? (
               <>
+                <div className="flex flex-wrap items-center gap-2">
+                  <SourceBadge source={draftData.source} testId="assistant-draft-source" />
+                </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="inline-flex items-center rounded-full border border-colmayor-teal-200 bg-colmayor-teal-50 px-3 py-1 text-xs font-bold text-colmayor-teal-800">
                     {draftData.aspect}
@@ -506,6 +529,9 @@ export function AssistantPage() {
 
             {rootCauseData && (
               <div className="space-y-4 rounded-xl border border-colmayor-navy/[0.06] bg-[#F8FAF9] p-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  <SourceBadge source={rootCauseData.source} testId="assistant-root-cause-source" />
+                </div>
                 <div>
                   <h4 className="mb-2 text-xs font-bold uppercase tracking-[0.1em] text-muted-foreground">
                     Los 5 porqués

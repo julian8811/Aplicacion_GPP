@@ -447,9 +447,21 @@ export interface TrainingRecord {
 
 export type TrainingInput = Omit<TrainingRecord, 'id' | 'owner_id' | 'created_at' | 'updated_at'>
 
-// Improvement assistant (S3) — deterministic rules, human-review suggestions
+// File uploads (Roadmap Phase 3C S1)
+export interface UploadResponse {
+  path: string
+  url: string
+  bucket: string
+  filename: string
+  content_type: string
+  size: number
+}
+
+// Improvement assistant (S3) — deterministic rules or optional LLM, human-review suggestions
+export type AssistantSource = 'reglas' | 'llm'
+
 export interface AssistantActionPlanDraft {
-  source: 'reglas'
+  source: AssistantSource
   evaluation_id: string
   aspect: string
   current_pct: number
@@ -480,7 +492,7 @@ export interface AssistantSummaryMetrics {
 }
 
 export interface AssistantSummary {
-  source: 'reglas'
+  source: AssistantSource
   evaluation_id: string
   summary: string
   highlights: string[]
@@ -489,7 +501,7 @@ export interface AssistantSummary {
 }
 
 export interface AssistantRootCause {
-  source: 'reglas'
+  source: AssistantSource
   method: '5_porques'
   five_whys: string[]
   root_cause_guess: string

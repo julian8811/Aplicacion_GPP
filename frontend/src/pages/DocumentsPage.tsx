@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useMemo, useState, type ChangeEvent, type FormEvent } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
@@ -13,6 +13,7 @@ import {
   useDeleteDocumentAcknowledgment,
 } from '@/hooks/useDocuments'
 import { useProcesses } from '@/hooks/useProcesses'
+import { useUpload } from '@/hooks/useUpload'
 import {
   FileText,
   Plus,
@@ -28,6 +29,7 @@ import {
   Users,
   Mail,
   ExternalLink,
+  Upload,
 } from 'lucide-react'
 import { cn, formatDate, formatShortDate } from '@/lib/utils'
 import { toast } from '@/lib/toast'
@@ -44,6 +46,17 @@ const SELECT_CLASS =
 
 const TEXTAREA_CLASS =
   'min-h-[88px] w-full resize-y rounded-md border border-border bg-white px-3 py-2 text-sm text-foreground transition-colors hover:border-colmayor-navy-300 focus-visible:border-colmayor-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-colmayor-teal/60'
+
+const UPLOAD_ACCEPT = '.pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.docx,.doc,.csv,.txt'
+
+function extractUploadError(error: unknown): string {
+  if (error && typeof error === 'object' && 'response' in error) {
+    const detail = (error as { response?: { data?: { detail?: unknown } } }).response?.data?.detail
+    if (typeof detail === 'string' && detail) return detail
+  }
+  if (error instanceof Error && error.message) return error.message
+  return 'No se pudo subir el archivo'
+}
 
 const DOC_TYPE_LABELS: Record<DocumentType, string> = {
   procedimiento: 'Procedimiento',
@@ -306,6 +319,7 @@ export function DocumentsPage() {
   const updateDocument = useUpdateDocument()
   const deleteDocument = useDeleteDocument()
   const newVersion = useNewDocumentVersion()
+  const uploadFile = useUpload()
 
   const [typeFilter, setTypeFilter] = useState<'all' | DocumentType>('all')
   const [statusFilter, setStatusFilter] = useState<'all' | DocumentStatus>('all')
@@ -385,6 +399,19 @@ export function DocumentsPage() {
       closeForm()
     } catch {
       toast.error('No se pudo guardar el documento')
+    }
+  }
+
+  const handleFileUpload = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    try {
+      const response = await uploadFile.mutateAsync({ file, folder: 'documents' })
+      setForm((current) => ({ ...current, file_url: response.url }))
+      toast.success('Archivo subido correctamente')
+    } catch (error) {
+      toast.error(extractUploadError(error))
     }
   }
 
@@ -789,6 +816,26 @@ export function DocumentsPage() {
                   onChange={(event) => setForm((current) => ({ ...current, file_url: event.target.value }))}
                   placeholder="https://..."
                 />
+              </div>
+
+              <div>
+                <label htmlFor="doc-file-upload" className="mb-1 block text-sm font-medium">
+                  Subir archivo
+                </label>
+                <Input
+                  id="doc-file-upload"
+                  type="file"
+                  accept={UPLOAD_ACCEPT}
+                  onChange={handleFileUpload}
+                  disabled={uploadFile.isPending}
+                  className="file:mr-3 file:cursor-pointer file:rounded-md file:bg-colmayor-navy file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white"
+                />
+                <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <Upload className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  {uploadFile.isPending
+                    ? 'Subiendo archivo...'
+                    : 'PDF, imagen, hoja de cálculo, documento o texto. Máximo 5 MB.'}
+                </p>
               </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

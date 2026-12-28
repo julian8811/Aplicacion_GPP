@@ -34,12 +34,15 @@ Branch: `feat/gpp-roadmap-phase3c` (from Phase 3B HEAD `d7d0b12`) · Delivery st
 
 ## Tasks
 
-- T1 · S1–S2(backend), config/.env.example, backend tests · delegated (gentle-ai-worker A) · pending — surfaces `backend/**`.
-- T2 · S1–S2(frontend): useUpload, DocumentsPage upload, AssistantPage source badge, guest upload parity · delegated (gentle-ai-worker B) · pending — surfaces `frontend/**`.
-- T3 · S3 · inline · pending — parent seam review, commits, Docker rebuild, Playwright verification, independent verifier, docs.
+- T1 · S1–S2(backend), config/.env.example, backend tests · delegated (gentle-ai-worker A) · done — commit `f26558b`; `POST /uploads`, `app/llm.py`, assistant integration/fallback, config/env, 27 new tests (176 total green). Route trigger: parallel units in one turn; surfaces `backend/**`.
+- T2 · S1–S2(frontend): useUpload, DocumentsPage upload, AssistantPage source badge, guest upload parity · delegated (gentle-ai-worker B) · done — commit `7d8f28e`; upload hook/field, source badges, guest parity, build green. Route trigger: parallel units in one turn; surfaces `frontend/**`.
+- T3 · S3 · inline · done — parent seam review, Docker rebuild, Playwright 12/12 green (1440/1920/390 overflow=0, no console errors), README docs updated, independent verifier PASS after fix `87264b5` + verifier probes `89d7047` (backend 203 tests green).
 
 ## Log
 
 - L1 (2026-12-28, verbatim user request): "sigue con los pendientes"
 - L2 Decision: next pending block = Supabase Storage uploads + optional OpenAI-compatible LLM for assistant. Branch `feat/gpp-roadmap-phase3c` from `d7d0b12`. Remaining after this: API tokens/webhooks/MCP, advanced permissions/invitations, apply migrations on real Supabase/deploy.
 - L3 Contract: exact upload validation/response/error rules and LLM schemas/fallback in S1–S2; no migration needed; guest mirrors upload validation/response shape and keeps deterministic assistant `source:"reglas"`.
+- L4 Verification (parent): backend compileall + 176 tests green; frontend build green; Docker local rebuilt; Playwright 12/12 checks passed (invalid .exe rejected without setting file_url, valid PDF upload sets blob URL and saves document with "Ver archivo" link, assistant source badges "Fuente: Reglas deterministas" for summary/draft/root-cause, overflow 0 at 1440/390/1920, no console errors).
+- L5 Independent verifier: PASS with 1 blocker B1 (explicit empty folder `folder=""` silently defaulted to `general` on backend while guest returned 422). Verified upload auth/limits/extensions/path/sanitization/content-type/fake storage & real storage3 signature/503 sanitized, LLM no-key/no-network/request details/fence/parse/failure matrix/no secret leak, assistant deterministic contracts + strict LLM validation/fallback/identity protection, frontend/guest parity and source badges, backend 176 tests + frontend build green. Fixed in `87264b5` (raw multipart form inspection: explicit empty folder -> 422 Invalid folder; absent -> general).
+- L6 Independent verifier recheck: PASS — explicit empty folder 422, absent folder 200 general, valid/invalid matrix unchanged, guest parity confirmed, auth precedence/missing file 422/success/413/503 sanitized unchanged, backend compileall + 203 tests green (includes 18 copied verifier probes committed as `backend/tests/test_roadmap_phase3c_verifier.py` in `89d7047`), frontend build green. Advisories documented: guest filename edge cases, single-line JSON fence fallback, stricter empty-string list validation (safe fallback), real storage public URL trailing `?`, sync urllib call can block async worker up to configured timeout when LLM enabled. README updated with Storage bucket and LLM env vars.

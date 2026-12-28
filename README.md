@@ -34,15 +34,15 @@ docker-compose.yml  Backend (8000) + frontend (8080)
 | `/risks` | Riesgos y oportunidades con matriz 5×5 y riesgo residual | `/api/risks` |
 | `/nonconformities` | No conformidades/CAPA, 5 Porqués o Ishikawa y cierre | `/api/nonconformities` |
 | `/audits` | Auditorías internas, hallazgos y conversión a no conformidad | `/api/audits`, `/api/audit-findings` |
-| `/documents` | Control documental con versiones, aprobación, obsolescencia y acuses de lectura | `/api/documents`, `/api/document-acknowledgments` |
+| `/documents` | Control documental con versiones, aprobación, obsolescencia, acuses de lectura y subida de archivos a Storage | `/api/documents`, `/api/document-acknowledgments`, `/api/uploads` |
 | `/suppliers` | Evaluación y ranking de proveedores | `/api/suppliers` |
 | `/training` | Formación y competencias: cursos, participantes, horas y calificación | `/api/training` |
-| `/assistant` | Asistente de mejora determinista (resumen, plan propuesto, causa raíz) | `/api/assistant` |
+| `/assistant` | Asistente de mejora (reglas deterministas o LLM opcional; resumen, plan propuesto, causa raíz) | `/api/assistant` |
 | `/sites` | Sedes y unidades organizativas | `/api/sites` |
 | `/links` | Enlaces de autoevaluación pública (token, expiración, envíos) | `/api/links` |
 | `/self-assessment/:token` | Formulario público anónimo de autoevaluación (7 aspectos) | `/api/public/links/{token}` |
 
-El dashboard muestra tendencia, radar de aspectos y un resumen del sistema de gestión. Las evaluaciones pueden asociarse opcionalmente a una sede y las enviadas desde enlaces públicos quedan registradas en el historial con su respondiente. El modo invitado (`?mode=guest`) replica validaciones, reglas de negocio y datos de ejemplo sin requerir Supabase. Las sugerencias del asistente son orientativas (`source: reglas`) y requieren revisión humana antes de convertirlas en planes o no conformidades.
+El dashboard muestra tendencia, radar de aspectos y un resumen del sistema de gestión. Las evaluaciones pueden asociarse opcionalmente a una sede y las enviadas desde enlaces públicos quedan registradas en el historial con su respondiente. El modo invitado (`?mode=guest`) replica validaciones, reglas de negocio y datos de ejemplo sin requerir Supabase. Las sugerencias del asistente son orientativas (`source: reglas` o `source: llm` si está configurado un proveedor) y requieren revisión humana antes de convertirlas en planes o no conformidades. Los archivos de Documentos se suben al bucket configurado; en modo invitado la subida se simula localmente con una URL temporal.
 
 ## Migraciones de Supabase
 
@@ -110,6 +110,11 @@ El backend incluye pruebas de propiedad/RLS, reglas de negocio de todos los mód
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Opcional | Credenciales para inicio de sesión con Google. |
 | `VERCEL_URL` / `RAILWAY_PUBLIC_DOMAIN` | Opcional | Dominios públicos que se agregan automáticamente a CORS. |
 | `SUPABASE_DB_PASSWORD` | Opcional | Contraseña de base de datos solo para tareas administrativas. |
+| `SUPABASE_STORAGE_BUCKET` | Opcional | Bucket de Supabase Storage para archivos subidos desde Documentos (por defecto `gpp-files`; requiere bucket público/configurado). |
+| `LLM_API_KEY` | Opcional | Clave de un proveedor compatible con OpenAI. Si está vacía, el asistente usa reglas deterministas. |
+| `LLM_BASE_URL` | Opcional | URL base del proveedor LLM (por defecto `https://api.openai.com/v1`). |
+| `LLM_MODEL` | Opcional | Modelo a usar (por defecto `gpt-4o-mini`). |
+| `LLM_TIMEOUT_SECONDS` | Opcional | Timeout de llamadas LLM en segundos (por defecto `20`). |
 
 ### Frontend (build-time)
 

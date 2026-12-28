@@ -531,6 +531,9 @@ function handleNonconformities(
       return ok(config, clone(current))
     }
     if (method === 'delete') {
+      for (const finding of guestState.auditFindings) {
+        if (finding.nonconformity_id === id) finding.nonconformity_id = null
+      }
       guestState.nonconformities.splice(index, 1)
       return ok(config, { message: 'Deleted successfully' })
     }
@@ -617,6 +620,9 @@ function handleAudits(
       return ok(config, clone(audit))
     }
     if (method === 'delete') {
+      for (const nc of guestState.nonconformities) {
+        if (nc.audit_id === id) nc.audit_id = null
+      }
       guestState.auditFindings = guestState.auditFindings.filter((finding) => finding.audit_id !== id)
       guestState.audits = guestState.audits.filter((item) => item.id !== id)
       return ok(config, { message: 'Deleted successfully' })

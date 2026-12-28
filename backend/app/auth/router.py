@@ -64,12 +64,29 @@ async def signup(data: SignupRequest):
     supabase_admin = get_supabase_admin_client()
     settings = get_settings()
 
-    # Only the explicitly configured bootstrap email gets the owner role.
+    # Only the explicitly configured bootstrap email may claim the bootstrap
+    # owner role, and only while no owner profile exists yet. Email ownership
+    # must still be verified by the Supabase Auth project configuration; the
+    # endpoint fails closed (editor) if the owner lookup is unavailable.
     bootstrap_owner_email = (settings.bootstrap_owner_email or "").strip().lower()
-    is_bootstrap_owner = (
+    email_matches_bootstrap = (
         bool(bootstrap_owner_email)
         and data.email.strip().lower() == bootstrap_owner_email
     )
+    owner_already_exists = True
+    if email_matches_bootstrap:
+        try:
+            owner_response = (
+                get_db()
+                .table("profiles")
+                .select("id")
+                .eq("role", "owner")
+                .execute()
+            )
+            owner_already_exists = bool(owner_response.data)
+        except Exception:
+            owner_already_exists = True
+    is_bootstrap_owner = email_matches_bootstrap and not owner_already_exists
     user_role = "owner" if is_bootstrap_owner else "editor"
 
     # Create user with Supabase Auth

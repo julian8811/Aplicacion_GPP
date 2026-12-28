@@ -40,6 +40,9 @@ def test_base_schema_contains_all_tables_and_rls():
 def test_base_schema_has_triggers_indexes_and_grants():
     assert "CREATE OR REPLACE FUNCTION public.handle_new_user()" in SCHEMA
     assert "CREATE TRIGGER on_auth_user_created" in SCHEMA
+    assert "CREATE OR REPLACE FUNCTION public.guard_profiles_security_fields()" in SCHEMA
+    assert "CREATE TRIGGER guard_profiles_security_fields" in SCHEMA
+    assert "CREATE OR REPLACE FUNCTION public.is_manager_role()" in SCHEMA
     assert "CREATE OR REPLACE FUNCTION public.update_updated_at_column()" in SCHEMA
     assert "DROP TRIGGER IF EXISTS update_evaluation_templates_updated_at" in SCHEMA
     assert "DROP TRIGGER IF EXISTS update_evaluation_schedules_updated_at" in SCHEMA
@@ -76,6 +79,14 @@ def test_seed_and_legacy_migrations_are_safe_for_replay():
     assert "CREATE INDEX IF NOT EXISTS idx_evaluation_schedules_next_due" in schedules
     assert "DROP POLICY IF EXISTS \"Users can view own schedules\"" in schedules
     assert "DROP TRIGGER IF EXISTS update_evaluation_schedules_updated_at" in schedules
+
+    hardening = (
+        MIGRATIONS / "015_harden_profile_and_invitation_roles.sql"
+    ).read_text()
+    assert "CREATE OR REPLACE FUNCTION public.guard_profiles_security_fields()" in hardening
+    assert "CREATE OR REPLACE FUNCTION public.is_manager_role()" in hardening
+    assert 'DROP POLICY IF EXISTS "invitations_insert_own" ON public.invitations;' in hardening
+    assert "public.is_manager_role()" in hardening
 
 
 def test_bootstrap_docs_and_script_exist():

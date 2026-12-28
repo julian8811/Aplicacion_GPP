@@ -7,16 +7,19 @@ Do not commit connection strings or service keys.
 ## Exact order (minimal, no duplicated schema)
 
 The canonical schema is `backend/supabase_schema.sql`. It already contains the
-final definitions from legacy migrations `001`–`005`, `007`, and `008`/`009`–`014`
-(tables, columns, constraints, indexes, RLS policies, auth trigger, updated_at
-triggers and least-privilege grants). **Do not run `001`–`005`, `007`, `009`–`014`
-after it on an empty project**: they would only repeat objects already present
-(the base file is the consolidated schema).
+final definitions from legacy migrations `001`–`005`, `007`, `008`/`009`–`014` and the
+forward authorization hardening in `015` (tables, columns, constraints,
+indexes, RLS policies, auth/profile guards, updated_at triggers and
+least-privilege grants). **Do not run `001`–`005`, `007`, `009`–`015` after it
+on an empty project**: they would only repeat objects already present (the base
+file is the consolidated schema). For an existing database that already applied
+`014`, apply **only** `015_harden_profile_and_invitation_roles.sql`; `014` is
+kept unchanged.
 
 1. **Backup/snapshot first** (new project has no backups). Record the Supabase
    project ref outside source control.
 2. **Base schema** (idempotent; creates 21 tables, indexes, RLS, auth trigger,
-   updated_at trigger function/triggers, and grants):
+   profile security guard trigger, updated_at trigger function/triggers, and grants):
    ```bash
    psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f backend/supabase_schema.sql
    ```
@@ -61,10 +64,14 @@ after it on an empty project**: they would only repeat objects already present
      WHERE schemaname = 'public' AND rowsecurity = false;                        -- 0 rows
    ```
    Profile trigger: inserting into `auth.users` creates a `profiles` row with
-   role `editor` (metadata roles are ignored). `service_role` is required to
-   bypass RLS in the backend; `authenticated` is row-scoped by policies; `anon`
-   only has `SELECT` on `industry_benchmarks` (public endpoints go through the
-   backend, not direct PostgREST).
+   role `editor` (metadata roles are ignored). A BEFORE INSERT/UPDATE trigger
+   blocks direct `authenticated`/`anon` profile inserts and changes to `role`,
+   `email` or `id`; only `service_role` (backend) may change privileged fields.
+   Invitation RLS requires `public.is_manager_role()` (owner/admin) in addition
+   to `owner_id = auth.uid()`. `service_role` is required to bypass RLS in the
+   backend; `authenticated` is row-scoped by policies; `anon` only has `SELECT`
+   on `industry_benchmarks` (public endpoints go through the backend, not direct
+   PostgREST).
 
 ## Preflight (fail-closed, read-only)
 
@@ -204,12 +211,12 @@ Emulated Supabase with an `auth.users` table, `auth.uid()` stub reading
   bypass):** `preflight_query.sql` returned `EMPTY` on empty local DB and
   `NON_EMPTY` on a DB with a public table (read-only transaction);
   `preflight_guard.sql + base schema + 006` succeeded in one transaction on
-  empty DB (21 tables, 81 policies, 48 indexes, 2 triggers, 7 benchmarks) and
+  empty DB (21 tables, 81 policies, 48 indexes, 3 triggers, 7 benchmarks) and
   failed/rolled back (`gpp_bootstrap_schema_not_empty`) on non-empty DB with
   only the pre-existing table remaining.
 - **SQL Editor files local PostgreSQL tests:** `preflight_editor.sql` returned
   `EMPTY` on empty and `NON_EMPTY` on non-empty (single SELECT, no writes);
-  `bootstrap_empty_editor.sql` exit 0 on empty with the same 21/81/48/2/7
+  `bootstrap_empty_editor.sql` exit 0 on empty with the same 21/81/48/3/7
   counts; exit 3 with `gpp_bootstrap_schema_not_empty` on non-empty leaving
   only the existing table; an injected mid-file `SELECT 1/0` test copy exited 3
   and left 0 public tables/policies (transaction rollback verified).
@@ -223,18 +230,28 @@ Emulated Supabase with an `auth.users` table, `auth.uid()` stub reading
   table until an operator diagnoses how it was created and whether history is
   authoritative.
 - **Minimal schema path** `base -> 006 -> 008`, run twice: all exit 0
-  (idempotent) at SQL-component level. **Full replay path** `base -> 001..014`,
+  (idempotent) at SQL-component level. **Full replay path** `base -> 001..015`,
   run twice: all exit 0 after making `002` guard `pg_cron`, `004`/`005`
   idempotent and adding missing indexes/triggers/grants to base schema.
   Metadata catalog dump (columns, constraints, indexes, policies, triggers) is identical
-  between minimal and full replay.
+  between minimal and full replay (including forward migration `015`).
 - **Local reconciliation (`recon_min`, `recon_full`, `recon_replay`):**
-  `base+006` catalog equals `base+001..014` and equals `base+006` followed by
-  replay `001..014` (diff exit 0, 21 tables / 81 policies / 7 benchmarks;
-  history schema absent in all three because direct psql files do not write
-  migration versions). Section boundaries: app-schema equivalence only—cron
-  extension/schedule (002/008), edge functions, Storage bucket, and
+  `base+006` catalog equals `base+001..015` and equals `base+006` followed by
+  replay `001..015` (diff exit 0, 21 tables / 81 policies / 3 public triggers /
+  7 benchmarks; history schema absent in all three because direct psql files do
+  not write migration versions). Section boundaries: app-schema equivalence
+  only—cron extension/schedule (002/008), edge functions, Storage bucket, and
   `supabase_migrations` version rows are NOT equivalent.
+- **Forward migration 015 (RLS/role hardening) local tests:** on a local DB
+  built from the pre-015 base schema + `001..014`, an authenticated editor was
+  able to update its own `profiles.role` to `admin` and insert a self-minted
+  admin invitation (pre-fix reproduction). Applying `015` twice exited 0
+  (idempotent); afterwards the same role/email updates exited 3 with
+  `profiles_privileged_fields_forbidden`, direct profile insert exited 3 with
+  `profiles_direct_insert_forbidden`, editor invitation insert exited 3
+  (RLS denied, 0 rows), while manager invitation insert succeeded and
+  `service_role` could still change roles. `014` diff against `215a5d6` is
+  empty.
 - **Grants/RLS/auth trigger checks:** inserting two `auth.users` rows created
   profiles with role `editor`; `authenticated` saw only its own evaluation,
   plan, profile and 7 benchmarks; own insert succeeded; inserting another
@@ -252,15 +269,15 @@ Emulated Supabase with an `auth.users` table, `auth.uid()` stub reading
 
 - The SQL Editor path (`base + 006`) does **not** write rows in
   `supabase_migrations.schema_migrations`; a future Supabase CLI `db push`
-  against that project would see `001`–`014` as unapplied and replay them.
+  against that project would see `001`–`015` as unapplied and replay them.
 - Current public-schema replay is safe and catalog-identical locally (above),
-  because `002` guards `pg_cron`, `004`/`005` are idempotent, and `007`/`009`–`014`
+  because `002` guards `pg_cron`, `004`/`005` are idempotent, and `007`/`009`–`015`
   converge. This is **not** full equivalence: `002`/`008` can create
   `pg_cron`/`pg_net` and schedule a job when extensions/settings exist in
   Supabase; edge functions/Storage are manual; history rows differ; future
   migrations may not be idempotent. Do not rely on replay as a migration
   strategy.
-- **Do not manually insert/mark `001`–`014` as applied** (or run migration
+- **Do not manually insert/mark `001`–`015` as applied** (or run migration
   repair) without per-migration evidence of equivalence including extensions,
   cron, settings, functions and history—do not edit remote history.
 - Choose one authoritative mechanism before future schema changes: use the
@@ -286,3 +303,9 @@ Emulated Supabase with an `auth.users` table, `auth.uid()` stub reading
   consolidated base schema; they are already represented in
   `backend/supabase_schema.sql` and are idempotent on an empty project only as
   replay compatibility, not required after the base file.
+- `015_harden_profile_and_invitation_roles.sql` is forward-only and idempotent;
+  it does not edit `014`. Existing databases that already ran `014` must apply
+  `015` (or re-run the hardened base schema) to close the profile/invitation
+  RLS escalation paths. Direct PostgREST clients still cannot read other users'
+  rows, but policy-level foreign-key ownership checks are not added by `015`
+  (see residual notes in `docs/security/defensive-hardening-review.md`).

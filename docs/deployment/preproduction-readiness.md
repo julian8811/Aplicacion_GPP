@@ -51,7 +51,7 @@ project); no remote/bootstrap/deploy/config changes performed.
 ## 3. Local proven vs unknown
 
 **Proven locally (offline/mocked/local PostgreSQL 16):**
-- Backend: `compileall` exit 0; `pytest -q` exit 0 — **381 passed**.
+- Backend: `compileall` exit 0; `pytest -q` exit 0 — **390 passed**.
 - Frontend: `tsc --noEmit` exit 0; `vite build` exit 0; guest functional check
   exit 0 (4/4: private `gpp-storage://` persistence, saved doc, renewed signed
   URL on open, external anchor).
@@ -59,13 +59,19 @@ project); no remote/bootstrap/deploy/config changes performed.
   password never in argv/stdout/stderr/logs, only child `PGPASSWORD` env;
   adversarial destination/ref/override/hostaddr/localhost failures; read-only
   query + transaction guard; empty-schema bootstrap with editor/psql SQL
-  (21 tables, 81 policies, 48 indexes, 2 triggers, 7 benchmarks); non-empty
+  (21 tables, 81 policies, 48 indexes, 3 triggers, 7 benchmarks); non-empty
   fail-closed and injected mid-file rollback (0 public tables); empty
   `supabase_migrations.schema_migrations` remains fail-closed; local catalog
   reconciliation base+006 = base+001–014 = replay-after-base+006; RLS/grants/
   auth-trigger behavior with local stub auth.
 - Legacy migrations `002`/`004`/`005` idempotency changes and base schema
   indexes/triggers/grants verified at SQL-component level.
+- Authz/Roles: backend invitation acceptance rejects non-manager/missing
+  inviters and owner-role invitations; `require_role`/`get_optional_user`
+  enforce viewer read-only with Request; `get_guest_user` fails closed;
+  `/profiles/me` ignores role/email fields; signup owner bootstrap only when no
+  owner profile exists. Frontend admin visibility reads `/profiles/me` from the
+  backend (UI gate only; backend enforces).
 
 **Unknown / unverified (must not be assumed):**
 - Real Supabase target identity/ref/TLS, hosted Auth trigger/RLS/keys, real DB
@@ -88,11 +94,11 @@ project); no remote/bootstrap/deploy/config changes performed.
 |---|---|---|
 | Backend hosting | Railway (root `Dockerfile` + `railway.json`) or equivalent container, HTTPS URL + `/health`; owner: backend/DevOps | Not verified; Railway login/URL unknown; old deployment records only |
 | Frontend hosting | Vercel Root Directory `frontend`, `npm run build`, `dist`, Node 22.x; project create/link; owner: frontend/deployer | Account identified; no GPP project found; no deploy |
-| Supabase Auth | Hosted project `GPP: Healthy` (verify ref in UI), Auth keys; profile trigger from base schema; owner: Supabase admin | Session not used; live Auth/RLS unverified |
+| Supabase Auth | Hosted project `GPP: Healthy` (verify ref in UI), Auth keys; profile trigger from base schema; email confirmation/Auth settings and `BOOTSTRAP_OWNER_EMAIL` provisioning window; owner: Supabase admin | Session not used; live Auth/RLS unverified; `/auth/signup` uses admin `email_confirm: True` (residual) |
 | Supabase Storage | Private bucket `gpp-files` (or `SUPABASE_STORAGE_BUCKET`), 5 MiB, allowed MIME list; backend service role; owner: Supabase admin | Not created/verified |
 | Edge functions | Deploy `check-due-notifications` and `send-email` (Deno imports); owner: Supabase/backend | Not deployed/verified |
 | Cron | Enable `pg_cron`/`pg_net`, set `app.supabase_url`/`app.service_role_key`, run guarded `008` after edge function; owner: Supabase admin | Not verified; local skips without extensions |
-| DB backup/migration mechanism | Snapshot/PITR + decide SQL Editor baseline vs CLI migration runner; owner: DB admin/maintainer | New project has no backups; history reconciliation decision pending |
+| DB backup/migration mechanism | Snapshot/PITR + decide SQL Editor baseline vs CLI migration runner; apply forward `015` on existing DBs without editing `014`; owner: DB admin/maintainer | New project has no backups; history reconciliation decision pending |
 
 **Environment variables by service and responsible owner (values never shown):**
 - **Vercel (build-time):** `VITE_API_URL` (backend URL; deployer/backend owner),
@@ -108,7 +114,8 @@ project); no remote/bootstrap/deploy/config changes performed.
   `GOOGLE_CLIENT_SECRET` (auth owner).
 - **Migration administration only:** `SUPABASE_DB_PASSWORD` (DB admin; not in
   frontend; avoid shell history/argv), or `EXPECTED_PROJECT_REF` (maintainer,
-  non-secret).
+  non-secret). Apply `015_harden_profile_and_invitation_roles.sql` after `014`
+  on existing databases; never edit/history-mark 014 or earlier migrations.
 - **Edge/cron secrets/settings:** `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, DB
   settings `app.supabase_url`, `app.service_role_key` (Supabase/email owner).
 
@@ -126,5 +133,11 @@ project); no remote/bootstrap/deploy/config changes performed.
    first, obtain HTTPS API URL, configure CORS, deploy frontend, run smoke
    tests (auth, guest, upload/signed URL, public link, MCP/token, reports) and
    verify before any `main` merge/production promotion.
-4. Keep `#2/#4/#6` and `e749b22` untouched; decide later whether consolidated
-   PR to main is preferred to avoid intermediate auto-deploys.
+4. Keep `#2/#4/#6`, `e749b22`, and `215a5d6` untouched; decide later whether
+   consolidated PR to main is preferred to avoid intermediate auto-deploys.
+5. Production auth blockers: verify Supabase Auth email confirmation is enabled
+   or avoid public `/auth/signup` owner bootstrap (provision owner manually and
+   clear `BOOTSTRAP_OWNER_EMAIL`); decide global admin backup scope or tenant
+   isolation; consider disabling/revoking direct PostgREST table access for app
+   tables (frontend only uses Auth + backend) or add FK-ownership RLS checks;
+   apply `015`/hardened base before exposing any direct anon-key table access.

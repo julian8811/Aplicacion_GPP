@@ -18,6 +18,7 @@ InvitationStatus = Literal["pendiente", "aceptada", "revocada"]
 EMAIL_REGEX = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
 DATE_REGEX = r"^\d{4}-\d{2}-\d{2}$"
 MANAGER_ROLES = ("owner", "admin")
+INVITABLE_ROLES = {"admin", "editor", "viewer"}
 RECORD_FIELDS = (
     "id",
     "owner_id",
@@ -181,6 +182,29 @@ async def accept_invitation(token: str, user: dict = Depends(get_current_user)):
         )
 
     role = invitation.get("role")
+    if role not in INVITABLE_ROLES:
+        raise HTTPException(status_code=422, detail="Invitation role is not valid")
+
+    # The invitation must have been issued by a current manager (owner/admin).
+    # RLS/API prevent editors/viewers from creating invitations, but a stale or
+    # tampered row must not be able to elevate a user.
+    inviter_id = invitation.get("owner_id")
+    inviter_role = None
+    if inviter_id:
+        inviter_response = (
+            supabase.table("profiles")
+            .select("role")
+            .eq("id", inviter_id)
+            .execute()
+        )
+        if inviter_response.data:
+            inviter_role = inviter_response.data[0].get("role")
+    if inviter_role not in MANAGER_ROLES:
+        raise HTTPException(
+            status_code=403,
+            detail="Invitation inviter is not authorized",
+        )
+
     user_id = user.get("id")
     updated_rows = []
     try:

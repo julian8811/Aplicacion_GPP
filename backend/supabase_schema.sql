@@ -435,6 +435,53 @@ CREATE TRIGGER on_auth_user_created
     AFTER INSERT ON auth.users
     FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
 
+-- Profiles are created by the auth trigger and updated by the backend with
+-- service_role. Direct PostgREST clients (authenticated/anon) must never
+-- change role, email or id, nor insert a profile row themselves.
+CREATE OR REPLACE FUNCTION public.guard_profiles_security_fields()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+BEGIN
+    IF current_user IN ('authenticated', 'anon') THEN
+        IF TG_OP = 'INSERT' THEN
+            RAISE EXCEPTION 'profiles_direct_insert_forbidden' USING ERRCODE = '42501';
+        ELSIF TG_OP = 'UPDATE' THEN
+            IF NEW.id IS DISTINCT FROM OLD.id
+               OR NEW.role IS DISTINCT FROM OLD.role
+               OR NEW.email IS DISTINCT FROM OLD.email THEN
+                RAISE EXCEPTION 'profiles_privileged_fields_forbidden' USING ERRCODE = '42501';
+            END IF;
+        END IF;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS guard_profiles_security_fields ON profiles;
+CREATE TRIGGER guard_profiles_security_fields
+    BEFORE INSERT OR UPDATE ON profiles
+    FOR EACH ROW EXECUTE FUNCTION public.guard_profiles_security_fields();
+
+-- Manager-role check for direct PostgREST access to invitations.
+CREATE OR REPLACE FUNCTION public.is_manager_role()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+    SELECT EXISTS (
+        SELECT 1
+        FROM public.profiles p
+        WHERE p.id = (SELECT auth.uid())
+          AND p.role IN ('owner', 'admin')
+    );
+$$;
+
+GRANT EXECUTE ON FUNCTION public.is_manager_role() TO authenticated;
+
 -- Keep updated_at current for template and schedule mutations (idempotent).
 CREATE OR REPLACE FUNCTION public.update_updated_at_column()
 RETURNS TRIGGER AS $$
@@ -592,20 +639,20 @@ CREATE POLICY "webhook_deliveries_delete_own" ON webhook_deliveries
 DROP POLICY IF EXISTS "invitations_select_own" ON invitations;
 CREATE POLICY "invitations_select_own" ON invitations
     FOR SELECT TO authenticated
-    USING (owner_id = (SELECT auth.uid()));
+    USING (owner_id = (SELECT auth.uid()) AND public.is_manager_role());
 DROP POLICY IF EXISTS "invitations_insert_own" ON invitations;
 CREATE POLICY "invitations_insert_own" ON invitations
     FOR INSERT TO authenticated
-    WITH CHECK (owner_id = (SELECT auth.uid()));
+    WITH CHECK (owner_id = (SELECT auth.uid()) AND public.is_manager_role());
 DROP POLICY IF EXISTS "invitations_update_own" ON invitations;
 CREATE POLICY "invitations_update_own" ON invitations
     FOR UPDATE TO authenticated
-    USING (owner_id = (SELECT auth.uid()))
-    WITH CHECK (owner_id = (SELECT auth.uid()));
+    USING (owner_id = (SELECT auth.uid()) AND public.is_manager_role())
+    WITH CHECK (owner_id = (SELECT auth.uid()) AND public.is_manager_role());
 DROP POLICY IF EXISTS "invitations_delete_own" ON invitations;
 CREATE POLICY "invitations_delete_own" ON invitations
     FOR DELETE TO authenticated
-    USING (owner_id = (SELECT auth.uid()));
+    USING (owner_id = (SELECT auth.uid()) AND public.is_manager_role());
 
 DROP POLICY IF EXISTS "evaluations_select_own" ON evaluations;
 CREATE POLICY "evaluations_select_own" ON evaluations

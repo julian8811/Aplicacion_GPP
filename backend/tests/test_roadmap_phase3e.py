@@ -179,26 +179,57 @@ def test_migration_014_and_base_schema_contract():
             policy = f"invitations_{action}_own"
             assert f'DROP POLICY IF EXISTS "{policy}"' in text
             assert f'CREATE POLICY "{policy}" ON {prefix}invitations' in text
+
+    # 014 remains untouched (existing deployments may already have applied it).
+    assert (
+        'CREATE POLICY "invitations_select_own" ON public.invitations\n'
+        "    FOR SELECT TO authenticated\n"
+        "    USING (owner_id = (SELECT auth.uid()));"
+    ) in migration
+    assert (
+        'CREATE POLICY "invitations_insert_own" ON public.invitations\n'
+        "    FOR INSERT TO authenticated\n"
+        "    WITH CHECK (owner_id = (SELECT auth.uid()));"
+    ) in migration
+    assert (
+        'CREATE POLICY "invitations_update_own" ON public.invitations\n'
+        "    FOR UPDATE TO authenticated\n"
+        "    USING (owner_id = (SELECT auth.uid()))\n"
+        "    WITH CHECK (owner_id = (SELECT auth.uid()));"
+    ) in migration
+    assert (
+        'CREATE POLICY "invitations_delete_own" ON public.invitations\n'
+        "    FOR DELETE TO authenticated\n"
+        "    USING (owner_id = (SELECT auth.uid()));"
+    ) in migration
+
+    # Base schema and forward migration require a manager role for invitations.
+    hardening = (repo / "supabase/migrations/015_harden_profile_and_invitation_roles.sql").read_text()
+    for text, prefix in ((schema, ""), (hardening, "public.")):
+        assert "CREATE OR REPLACE FUNCTION public.guard_profiles_security_fields()" in text
+        assert "profiles_privileged_fields_forbidden" in text
+        assert "CREATE TRIGGER guard_profiles_security_fields" in text
+        assert "CREATE OR REPLACE FUNCTION public.is_manager_role()" in text
         assert (
             f'CREATE POLICY "invitations_select_own" ON {prefix}invitations\n'
             "    FOR SELECT TO authenticated\n"
-            "    USING (owner_id = (SELECT auth.uid()));"
+            "    USING (owner_id = (SELECT auth.uid()) AND public.is_manager_role());"
         ) in text
         assert (
             f'CREATE POLICY "invitations_insert_own" ON {prefix}invitations\n'
             "    FOR INSERT TO authenticated\n"
-            "    WITH CHECK (owner_id = (SELECT auth.uid()));"
+            "    WITH CHECK (owner_id = (SELECT auth.uid()) AND public.is_manager_role());"
         ) in text
         assert (
             f'CREATE POLICY "invitations_update_own" ON {prefix}invitations\n'
             "    FOR UPDATE TO authenticated\n"
-            "    USING (owner_id = (SELECT auth.uid()))\n"
-            "    WITH CHECK (owner_id = (SELECT auth.uid()));"
+            "    USING (owner_id = (SELECT auth.uid()) AND public.is_manager_role())\n"
+            "    WITH CHECK (owner_id = (SELECT auth.uid()) AND public.is_manager_role());"
         ) in text
         assert (
             f'CREATE POLICY "invitations_delete_own" ON {prefix}invitations\n'
             "    FOR DELETE TO authenticated\n"
-            "    USING (owner_id = (SELECT auth.uid()));"
+            "    USING (owner_id = (SELECT auth.uid()) AND public.is_manager_role());"
         ) in text
 
     # Idempotent 014: 1 table, 2 indexes, 4 policies.
@@ -541,11 +572,13 @@ def test_public_invitation_lookup_valid_and_no_leak(fake_db):
 
 def test_invitation_accept_success_updates_profile_and_invitation(client_as, fake_db):
     fake_db.tables["profiles"] = [
-        {"id": "user-a", "email": "user@example.com", "role": "editor"}
+        {"id": "user-a", "email": "user@example.com", "role": "editor"},
+        {"id": "owner-1", "email": "manager@example.com", "role": "owner"},
     ]
     fake_db.tables["invitations"] = [
         _invitation_row(
             inv_id="inv-accept",
+            owner_id="owner-1",
             email="user@example.com",
             role="viewer",
             token="tok-accept",
@@ -558,7 +591,7 @@ def test_invitation_accept_success_updates_profile_and_invitation(client_as, fak
     assert response.status_code == 200
     assert response.json() == {"message": "Invitation accepted", "role": "viewer"}
 
-    profile = fake_db.tables["profiles"][0]
+    profile = next(p for p in fake_db.tables["profiles"] if p["id"] == "user-a")
     assert profile["role"] == "viewer"
     invitation = fake_db.tables["invitations"][0]
     assert invitation["status"] == "aceptada"
@@ -567,10 +600,13 @@ def test_invitation_accept_success_updates_profile_and_invitation(client_as, fak
 
 
 def test_invitation_accept_upserts_missing_profile(client_as, fake_db):
-    fake_db.tables["profiles"] = []
+    fake_db.tables["profiles"] = [
+        {"id": "owner-1", "email": "manager@example.com", "role": "owner"}
+    ]
     fake_db.tables["invitations"] = [
         _invitation_row(
             inv_id="inv-upsert",
+            owner_id="owner-1",
             email="newuser@example.com",
             role="admin",
             token="tok-upsert",
@@ -581,9 +617,8 @@ def test_invitation_accept_upserts_missing_profile(client_as, fake_db):
     response = client.post("/api/invitations/token/tok-upsert/accept")
     assert response.status_code == 200
     assert response.json() == {"message": "Invitation accepted", "role": "admin"}
-    assert fake_db.tables["profiles"] == [
-        {"id": "new-user", "email": "newuser@example.com", "role": "admin"}
-    ]
+    created = next(p for p in fake_db.tables["profiles"] if p["id"] == "new-user")
+    assert created == {"id": "new-user", "email": "newuser@example.com", "role": "admin"}
 
 
 def test_invitation_accept_errors(client_as, fake_db):
@@ -774,7 +809,8 @@ def test_viewer_guard_api_token_blocks_mutations_allows_get(monkeypatch, fake_db
 def test_viewer_guard_exemptions_jwt_accept_and_mcp(monkeypatch, fake_db):
     app.dependency_overrides.pop(get_current_user, None)
     fake_db.tables["profiles"] = [
-        {"id": "viewer-1", "email": "viewer@example.com", "role": "viewer"}
+        {"id": "viewer-1", "email": "viewer@example.com", "role": "viewer"},
+        {"id": "owner-1", "email": "manager@example.com", "role": "owner"},
     ]
     fake_db.tables["invitations"] = [
         _invitation_row(
@@ -795,7 +831,8 @@ def test_viewer_guard_exemptions_jwt_accept_and_mcp(monkeypatch, fake_db):
     )
     assert accepted.status_code == 200
     assert accepted.json() == {"message": "Invitation accepted", "role": "editor"}
-    assert fake_db.tables["profiles"][0]["role"] == "editor"
+    viewer_row = next(p for p in fake_db.tables["profiles"] if p["id"] == "viewer-1")
+    assert viewer_row["role"] == "editor"
 
     mcp = client.post(
         "/api/mcp",

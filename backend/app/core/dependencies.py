@@ -140,18 +140,24 @@ async def get_current_user(
     return resolved
 
 
-async def get_optional_user(authorization: Optional[str] = Header(None)) -> Optional[dict]:
+async def get_optional_user(
+    authorization: Optional[str] = Header(None),
+    request: Optional[Request] = None,
+) -> Optional[dict]:
     """
     Returns the user if authenticated, None otherwise.
     Used for guest mode - doesn't raise an error if no token.
+    Authorization failures (e.g. viewer read-only violations) still propagate.
     """
     if not authorization or not authorization.startswith("Bearer "):
         return None
 
     try:
-        return await get_current_user(authorization)
-    except HTTPException:
-        return None
+        return await get_current_user(authorization, request)
+    except HTTPException as exc:
+        if exc.status_code == 401:
+            return None
+        raise
 
 
 def require_role(roles: list):
@@ -161,7 +167,7 @@ def require_role(roles: list):
     """
     async def role_checker(request: Request) -> dict:
         user = await get_current_user(
-            request.headers.get("authorization")
+            request.headers.get("authorization"), request
         )
         if user.get("role") not in roles:
             raise HTTPException(status_code=403, detail="Insufficient permissions")
@@ -170,11 +176,9 @@ def require_role(roles: list):
     return role_checker
 
 
-# Keep guest user for backwards compatibility
+# Kept as a fail-closed stub for backwards compatibility. Guest demo data is
+# handled client-side only; backend guest access must never map to a privileged
+# hardcoded identity.
 async def get_guest_user():
-    """Returns a hardcoded guest user for all requests (DEPRECATED - use get_optional_user with ?mode=guest)"""
-    return {
-        "id": "00000000-0000-0000-0000-000000000000",
-        "email": "guest@local",
-        "role": "owner"
-    }
+    """Deprecated guest dependency: always rejects (guest mode is frontend-only)."""
+    raise HTTPException(status_code=401, detail="Not authenticated")

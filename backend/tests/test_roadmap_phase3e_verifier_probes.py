@@ -40,6 +40,7 @@ def viewer_env(monkeypatch, fake_db):
         {"id": "viewer-1", "email": "viewer@example.com", "role": "viewer"},
         {"id": "editor-1", "email": "editor@example.com", "role": "editor"},
         {"id": "admin-1", "email": "admin@example.com", "role": "admin"},
+        {"id": "o", "email": "owner@example.com", "role": "owner"},
     ])
     fake_db.tables["evaluations"] = []
     fake_db.tables["risks"] = [{"id": "r1", "owner_id": "viewer-1", "title": "Own", "status": "abierto", "type": "riesgo", "probability": 4, "impact": 4, "created_at": "2026-01-01T00:00:00+00:00"}]
@@ -240,7 +241,10 @@ def test_probe_public_lookup_no_auth_no_leak(fake_db):
     assert r.status_code == 404 and r.json()["detail"] == "Invitation not found"
 
 def test_probe_accept_flow_and_errors(fake_db):
-    fake_db.tables["profiles"] = [{"id": "u1", "email": "invitee@example.com", "role": "editor"}]
+    fake_db.tables["profiles"] = [
+        {"id": "u1", "email": "invitee@example.com", "role": "editor"},
+        {"id": "o", "email": "owner@example.com", "role": "owner"},
+    ]
     fake_db.tables["invitations"] = [
         {"id": "i-ok", "owner_id": "o", "email": "  Invitee@Example.com ", "role": "admin", "token": "tok-ok", "status": "pendiente", "expires_at": (date.today() + timedelta(days=1)).isoformat(), "accepted_at": None, "created_at": "2026-01-01T00:00:00+00:00"},
         {"id": "i-exp", "owner_id": "o", "email": "invitee@example.com", "role": "admin", "token": "tok-exp", "status": "pendiente", "expires_at": (date.today() - timedelta(days=1)).isoformat(), "accepted_at": None, "created_at": "2026-01-01T00:00:00+00:00"},
@@ -416,7 +420,9 @@ def test_probe_mcp_all_tools_owner_scope_no_mutation(viewer_env):
         assert db.tables.get(k) == snap.get(k), k
 
 def test_probe_accept_upsert_when_profile_missing(fake_db):
-    fake_db.tables["profiles"] = []
+    fake_db.tables["profiles"] = [
+        {"id": "o", "email": "owner@example.com", "role": "owner"}
+    ]
     fake_db.tables["invitations"] = [
         {"id": "i-up", "owner_id": "o", "email": "new@example.com", "role": "editor", "token": "tok-up", "status": "pendiente", "expires_at": None, "accepted_at": None, "created_at": "2026-01-01T00:00:00+00:00"}
     ]
@@ -424,7 +430,7 @@ def test_probe_accept_upsert_when_profile_missing(fake_db):
     try:
         r = TestClient(app).post("/api/invitations/token/tok-up/accept")
         assert r.status_code == 200 and r.json() == {"message": "Invitation accepted", "role": "editor"}
-        assert fake_db.tables["profiles"][0]["id"] == "u-new"
-        assert fake_db.tables["profiles"][0]["role"] == "editor"
+        created = next(p for p in fake_db.tables["profiles"] if p["id"] == "u-new")
+        assert created == {"id": "u-new", "email": "NEW@example.com", "role": "editor"}
     finally:
         app.dependency_overrides.pop(get_current_user, None)

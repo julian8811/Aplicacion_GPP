@@ -8,6 +8,7 @@ class Settings(BaseSettings):
     supabase_anon_key: str = ""
     supabase_service_key: str = ""
     supabase_db_password: str = ""
+    supabase_storage_bucket: str = "gpp-files"
 
     # Google OAuth (optional)
     google_client_id: str = ""
@@ -25,6 +26,12 @@ class Settings(BaseSettings):
 
     # Only this email may self-register as "owner" (empty disables bootstrap owner)
     bootstrap_owner_email: str = ""
+
+    # Optional OpenAI-compatible LLM provider for the assistant (empty key = deterministic rules)
+    llm_api_key: str = ""
+    llm_base_url: str = "https://api.openai.com/v1"
+    llm_model: str = "gpt-4o-mini"
+    llm_timeout_seconds: float = 20.0
 
     class Config:
         env_file = ".env"

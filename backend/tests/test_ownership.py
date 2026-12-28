@@ -34,6 +34,7 @@ import app.api.training as training_module
 import app.api.assistant as assistant_module
 import app.api.sites as sites_module
 import app.api.links as links_module
+import app.api.uploads as uploads_module
 import app.auth.router as auth_module
 from app.email.resend_client import resend_client as resend_singleton
 
@@ -236,6 +237,7 @@ def fake_db(monkeypatch):
         assistant_module,
         sites_module,
         links_module,
+        uploads_module,
     ]
     for module in modules:
         monkeypatch.setattr(module, "get_db", lambda: db, raising=False)

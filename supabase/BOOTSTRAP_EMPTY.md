@@ -85,6 +85,10 @@ What it enforces:
   destination:
   - Direct: `db.<ref>.supabase.co` (user `postgres` or `postgres.<ref>`), or
   - Pooler: `*.pooler.supabase.com` with user `postgres.<ref>`.
+  - If `supabase_migrations.schema_migrations` exists at all—even with zero
+    rows—preflight returns `MIGRATION_HISTORY_PRESENT` and fails closed. The
+    guard raises `gpp_bootstrap_migration_history_present`; diagnose history
+    rather than assuming versions are applied or safe to mark.
   Derived ref must equal `EXPECTED_PROJECT_REF`; other hosts (localhost, IPs,
   custom domains) are rejected.
 - Requires a non-empty password in `DATABASE_URL`; builds a canonical libpq
@@ -209,12 +213,28 @@ Emulated Supabase with an `auth.users` table, `auth.uid()` stub reading
   counts; exit 3 with `gpp_bootstrap_schema_not_empty` on non-empty leaving
   only the existing table; an injected mid-file `SELECT 1/0` test copy exited 3
   and left 0 public tables/policies (transaction rollback verified).
+- **Empty `supabase_migrations.schema_migrations` guard test:** with an empty
+  `supabase_migrations.schema_migrations` table (0 rows) and empty public
+  schema, `preflight_editor.sql` and `preflight_query.sql` returned
+  `MIGRATION_HISTORY_PRESENT`; `preflight_guard.sql + base + 006` and
+  `bootstrap_empty_editor.sql` both exited 3 with
+  `gpp_bootstrap_migration_history_present`; history stayed 0 rows and public
+  tables 0. The guard deliberately remains closed even for an empty history
+  table until an operator diagnoses how it was created and whether history is
+  authoritative.
 - **Minimal schema path** `base -> 006 -> 008`, run twice: all exit 0
   (idempotent) at SQL-component level. **Full replay path** `base -> 001..014`,
   run twice: all exit 0 after making `002` guard `pg_cron`, `004`/`005`
   idempotent and adding missing indexes/triggers/grants to base schema.
-  Metadata catalog dump (columns, constraints, indexes, policies) is identical
+  Metadata catalog dump (columns, constraints, indexes, policies, triggers) is identical
   between minimal and full replay.
+- **Local reconciliation (`recon_min`, `recon_full`, `recon_replay`):**
+  `base+006` catalog equals `base+001..014` and equals `base+006` followed by
+  replay `001..014` (diff exit 0, 21 tables / 81 policies / 7 benchmarks;
+  history schema absent in all three because direct psql files do not write
+  migration versions). Section boundaries: app-schema equivalence only—cron
+  extension/schedule (002/008), edge functions, Storage bucket, and
+  `supabase_migrations` version rows are NOT equivalent.
 - **Grants/RLS/auth trigger checks:** inserting two `auth.users` rows created
   profiles with role `editor`; `authenticated` saw only its own evaluation,
   plan, profile and 7 benchmarks; own insert succeeded; inserting another
@@ -227,6 +247,31 @@ Emulated Supabase with an `auth.users` table, `auth.uid()` stub reading
   skipped scheduling. Storage bucket, edge functions, hosted auth, network
   latency, and backups/PITR remain unverified/manual. No remote project or
   secret was touched.
+
+## Reconciliation with migration history and future replays
+
+- The SQL Editor path (`base + 006`) does **not** write rows in
+  `supabase_migrations.schema_migrations`; a future Supabase CLI `db push`
+  against that project would see `001`–`014` as unapplied and replay them.
+- Current public-schema replay is safe and catalog-identical locally (above),
+  because `002` guards `pg_cron`, `004`/`005` are idempotent, and `007`/`009`–`014`
+  converge. This is **not** full equivalence: `002`/`008` can create
+  `pg_cron`/`pg_net` and schedule a job when extensions/settings exist in
+  Supabase; edge functions/Storage are manual; history rows differ; future
+  migrations may not be idempotent. Do not rely on replay as a migration
+  strategy.
+- **Do not manually insert/mark `001`–`014` as applied** (or run migration
+  repair) without per-migration evidence of equivalence including extensions,
+  cron, settings, functions and history—do not edit remote history.
+- Choose one authoritative mechanism before future schema changes: use the
+  Supabase CLI migration runner on managed environments (which records versions
+  itself), or keep the SQL Editor baseline explicitly unmanaged and block
+  `db push` until a reviewed baseline decision is made. A preexisting
+  `supabase_migrations.schema_migrations` table—even empty—keeps this bootstrap
+  guard **closed** until diagnosed.
+- Note the reconciliation above was at SQL component level with direct psql;
+  real Supabase CLI history behavior was not exercised and no remote history
+  was modified.
 
 ## Notes on legacy migrations (for existing databases only)
 

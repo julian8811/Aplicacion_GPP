@@ -210,3 +210,13 @@ MERGEABLE/CLEAN, 0 reviews/0 CI checks. The hardening commit is on local
   schedules/templates owner scoping). Existing roadmap tests were updated only
   where behavior intentionally changed (signed uploads, HTTPS-only webhooks,
   404 ownership responses).
+- Reconciliation/history: local PostgreSQL 16 confirmed `base+006`,
+  `base+001..014`, and `base+006` then replay `001..014` produce identical
+  public-schema catalogs (diff 0; 21 tables/81 policies/7 benchmarks). SQL
+  Editor writes no `supabase_migrations` version rows and cron/extensions/edge/
+  Storage/history semantics differ; do not mark versions applied without
+  per-migration evidence. An existing `supabase_migrations.schema_migrations`
+  table (even 0 rows) keeps preflight/guard closed
+  (`MIGRATION_HISTORY_PRESENT`/`gpp_bootstrap_migration_history_present`).
+- Preproduction metadata, proven-vs-unknown, dependencies/variable owners and
+  next safe step: `docs/deployment/preproduction-readiness.md`.

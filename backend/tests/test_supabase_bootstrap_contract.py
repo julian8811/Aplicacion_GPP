@@ -97,6 +97,7 @@ def test_bootstrap_docs_and_script_exist():
     assert "preflight_validate.py" in preflight_text
     assert "preflight_query.sql" in preflight_text
     assert "PREFLIGHT_FAIL" in preflight_text
+    assert "MIGRATION_HISTORY_PRESENT) fail migration_history_present" in preflight_text
     assert 'PGPASSWORD="$DB_PASSWORD" psql "$SAFE_DSN"' in preflight_text
     assert 'psql "$SAFE_DSN" --no-psqlrc' not in preflight_text.replace(
         'PGPASSWORD="$DB_PASSWORD" psql "$SAFE_DSN" --no-psqlrc', ""
@@ -121,18 +122,21 @@ def test_bootstrap_docs_and_script_exist():
     guard_text = guard.read_text()
     assert "pg_advisory_xact_lock" in guard_text
     assert "gpp_bootstrap_schema_not_empty" in guard_text
+    assert "gpp_bootstrap_migration_history_present" in guard_text
 
     query = REPO / "supabase/preflight_query.sql"
     assert query.is_file()
     query_text = query.read_text()
     assert "BEGIN READ ONLY" in query_text
     assert "NON_EMPTY" in query_text and "EMPTY" in query_text
+    assert "MIGRATION_HISTORY_PRESENT" in query_text
 
     editor_preflight = REPO / "supabase/preflight_editor.sql"
     assert editor_preflight.is_file()
     editor_preflight_text = editor_preflight.read_text()
     assert "bootstrap_preflight" in editor_preflight_text
     assert "NON_EMPTY" in editor_preflight_text and "EMPTY" in editor_preflight_text
+    assert "MIGRATION_HISTORY_PRESENT" in editor_preflight_text
     assert "INSERT" not in editor_preflight_text.upper()
     assert "UPDATE" not in editor_preflight_text.upper()
     assert "DELETE" not in editor_preflight_text.upper()
@@ -152,6 +156,7 @@ def test_generated_editor_bootstrap_is_self_contained_and_in_sync():
     assert committed.lstrip().startswith("-- GPP empty Supabase bootstrap")
     assert "BEGIN;" in committed and committed.rstrip().endswith("COMMIT;")
     assert "gpp_bootstrap_schema_not_empty" in committed
+    assert "gpp_bootstrap_migration_history_present" in committed
     assert "CREATE TABLE IF NOT EXISTS profiles" in committed
     assert "INSERT INTO industry_benchmarks" in committed
     assert "check-due-notifications" not in committed

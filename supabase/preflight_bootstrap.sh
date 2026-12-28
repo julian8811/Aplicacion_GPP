@@ -48,6 +48,7 @@ case "$OUTPUT" in
   EMPTY) ;;
   NO_PUBLIC) fail public_schema_missing ;;
   NON_EMPTY) fail schema_not_empty ;;
+  MIGRATION_HISTORY_PRESENT) fail migration_history_present ;;
   *) fail schema_check_ambiguous ;;
 esac
 

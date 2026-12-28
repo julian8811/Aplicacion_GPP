@@ -185,9 +185,36 @@ export interface GuestEvaluation {
   evaluaciones_pa: GuestRatingValues
   evaluaciones_po: GuestRatingValues
   establishment_name?: string
+  site_id?: string | null
+  public_link_id?: string | null
+  respondent_name?: string | null
   created_at: string
   updated_at: string
   [key: string]: unknown
+}
+
+export interface GuestSite {
+  id: string
+  owner_id: string
+  name: string
+  code: string | null
+  address: string | null
+  responsible: string | null
+  status: 'activa' | 'inactiva'
+  created_at: string
+  updated_at: string
+}
+
+export interface GuestPublicLink {
+  id: string
+  owner_id: string
+  token: string
+  label: string
+  site_id: string | null
+  status: 'activa' | 'revocada'
+  expires_at: string | null
+  created_at: string
+  updated_at: string
 }
 
 export interface GuestActionPlan {
@@ -507,6 +534,8 @@ export interface GuestState {
   documentAcknowledgments: GuestDocumentAcknowledgment[]
   suppliers: GuestSupplier[]
   trainingRecords: GuestTrainingRecord[]
+  sites: GuestSite[]
+  publicLinks: GuestPublicLink[]
 }
 
 const RECOMENDACIONES: Record<string, Record<string, string>> = {
@@ -1121,6 +1150,56 @@ function createInitialState(): GuestState {
   }
 
   const isoAgo = (days: number) => new Date(today.getTime() - days * 86400000).toISOString()
+
+  const sites: GuestSite[] = [
+    {
+      id: 'guest-site-1',
+      owner_id: GUEST_USER_ID,
+      name: 'Sede Principal',
+      code: 'SED-01',
+      address: 'Calle 63 # 45-20, Medellín',
+      responsible: 'Coordinación de calidad',
+      status: 'activa',
+      created_at: nowIso,
+      updated_at: nowIso,
+    },
+    {
+      id: 'guest-site-2',
+      owner_id: GUEST_USER_ID,
+      name: 'Unidad Norte',
+      code: 'SED-02',
+      address: 'Carrera 52 # 80-15, Medellín',
+      responsible: 'Administración de unidad',
+      status: 'inactiva',
+      created_at: nowIso,
+      updated_at: nowIso,
+    },
+  ]
+
+  const publicLinks: GuestPublicLink[] = [
+    {
+      id: 'guest-link-1',
+      owner_id: GUEST_USER_ID,
+      token: 'demo-public-link',
+      label: 'Autoevaluación Comunidad',
+      site_id: 'guest-site-1',
+      status: 'activa',
+      expires_at: null,
+      created_at: nowIso,
+      updated_at: nowIso,
+    },
+    {
+      id: 'guest-link-2',
+      owner_id: GUEST_USER_ID,
+      token: 'guest-link-revoked',
+      label: 'Autoevaluación sede norte',
+      site_id: 'guest-site-2',
+      status: 'revocada',
+      expires_at: null,
+      created_at: isoAgo(5),
+      updated_at: isoAgo(5),
+    },
+  ]
 
   const riskSeed = (
     input: Omit<GuestRisk, 'owner_id' | 'created_at' | 'updated_at' | 'inherent_score' | 'risk_level' | 'residual_score' | 'residual_level'>,
@@ -1941,6 +2020,8 @@ function createInitialState(): GuestState {
     documentAcknowledgments,
     suppliers,
     trainingRecords,
+    sites,
+    publicLinks,
   }
 }
 

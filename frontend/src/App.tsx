@@ -34,6 +34,11 @@ const AssistantPage = lazy(() => import('@/pages/AssistantPage').then(m => ({ de
 const ExportPage = lazy(() => import('@/pages/admin/ExportPage').then(m => ({ default: m.ExportPage })))
 const LoginPage = lazy(() => import('@/pages/auth/LoginPage').then(m => ({ default: m.LoginPage })))
 const SignupPage = lazy(() => import('@/pages/auth/SignupPage').then(m => ({ default: m.SignupPage })))
+const SitesPage = lazy(() => import('@/pages/SitesPage').then(m => ({ default: m.SitesPage })))
+const LinksPage = lazy(() => import('@/pages/LinksPage').then(m => ({ default: m.LinksPage })))
+const PublicSelfAssessmentPage = lazy(() =>
+  import('@/pages/PublicSelfAssessmentPage').then(m => ({ default: m.PublicSelfAssessmentPage }))
+)
 
 export default function App() {
   return (
@@ -45,6 +50,7 @@ export default function App() {
             {/* Public auth routes */}
             <Route path="/login" element={<LoginPage />} />
             <Route path="/signup" element={<SignupPage />} />
+            <Route path="/self-assessment/:token" element={<PublicSelfAssessmentPage />} />
 
             {/* Protected routes wrapped in AppShell */}
             <Route element={<ProtectedRoute><AppShell /></ProtectedRoute>}>
@@ -73,6 +79,8 @@ export default function App() {
               <Route path="templates" element={<TemplatesPage />} />
               <Route path="schedules" element={<SchedulesPage />} />
               <Route path="compare" element={<ComparisonPage />} />
+              <Route path="sites" element={<SitesPage />} />
+              <Route path="links" element={<LinksPage />} />
               <Route path="settings" element={<SettingsPage />} />
               <Route path="admin/export" element={<ExportPage />} />
             </Route>

@@ -47,7 +47,83 @@ export interface Evaluation {
   maturity?: Maturity
   owner_id?: string
   establishment_name?: string
+  site_id?: string | null
+  public_link_id?: string | null
+  respondent_name?: string | null
   action_plans?: ActionPlan[]
+}
+
+// Sites / units (Roadmap Phase 3B S1)
+export type SiteStatus = 'activa' | 'inactiva'
+
+export interface Site {
+  id: string
+  owner_id?: string
+  name: string
+  code?: string | null
+  address?: string | null
+  responsible?: string | null
+  status: SiteStatus
+  created_at?: string
+  updated_at?: string
+}
+
+export interface SiteInput {
+  name: string
+  code?: string | null
+  address?: string | null
+  responsible?: string | null
+  status?: SiteStatus
+}
+
+// Public self-assessment links (Roadmap Phase 3B S3)
+export type PublicLinkStatus = 'activa' | 'revocada'
+
+export interface PublicLink {
+  id: string
+  owner_id?: string
+  token: string
+  label: string
+  site_id?: string | null
+  status: PublicLinkStatus
+  expires_at?: string | null
+  submissions_count: number
+  created_at?: string
+  updated_at?: string
+}
+
+export interface PublicLinkInput {
+  label: string
+  site_id?: string | null
+  expires_at?: string | null
+  status?: PublicLinkStatus
+}
+
+export interface PublicLinkAspect {
+  aspect: string
+  category: 'PA' | 'PO'
+  question: string
+}
+
+export interface PublicLinkInfo {
+  label: string
+  establishment_name?: string | null
+  site_name?: string | null
+  aspects: PublicLinkAspect[]
+}
+
+export interface PublicSubmitPayload {
+  respondent_name?: string | null
+  scores: Record<string, number>
+}
+
+export interface PublicSubmitResult {
+  evaluation_id: string
+  general_pct: number
+  pa_pct: number
+  po_pct: number
+  maturity_code: string
+  maturity_label: string
 }
 
 // Action Plan types

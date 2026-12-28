@@ -22,6 +22,8 @@ import {
   Truck,
   GraduationCap,
   Sparkles,
+  Building2,
+  Share2,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -61,6 +63,7 @@ const navGroups: Array<{ label: string; items: NavItem[] }> = [
       { to: '/audits', icon: ClipboardCheck, label: 'Auditorías' },
       { to: '/documents', icon: FileText, label: 'Documentos' },
       { to: '/suppliers', icon: Truck, label: 'Proveedores' },
+      { to: '/links', icon: Share2, label: 'Autoevaluación' },
     ],
   },
   {
@@ -72,6 +75,7 @@ const navGroups: Array<{ label: string; items: NavItem[] }> = [
   {
     label: 'Sistema',
     items: [
+      { to: '/sites', icon: Building2, label: 'Sedes' },
       { to: '/settings', icon: Settings, label: 'Configuracion' },
     ],
   },
@@ -103,6 +107,8 @@ const iconMap: Record<string, LucideIcon> = {
   Truck,
   GraduationCap,
   Sparkles,
+  Building2,
+  Share2,
 }
 
 export function Sidebar({ collapsed, overdueCount = 0, adminLinks = [] }: SidebarProps) {

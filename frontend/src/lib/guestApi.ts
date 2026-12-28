@@ -22,6 +22,7 @@ import {
   computeRiskComputed,
   computeSupplierComputed,
   type GuestActionPlan,
+  type GuestApiToken,
   type GuestAudit,
   type GuestAuditFinding,
   type GuestDocument,
@@ -39,6 +40,8 @@ import {
   type GuestSupplier,
   type GuestTemplate,
   type GuestTrainingRecord,
+  type GuestWebhook,
+  type GuestWebhookDelivery,
 } from './guestData'
 import { parseLocalDate, toLocalDateString } from './utils'
 
@@ -174,6 +177,14 @@ const TRAINING_MODALITIES = ['presencial', 'virtual', 'mixta']
 const TRAINING_STATUSES = ['planificado', 'en_curso', 'completado', 'cancelado']
 const SITE_STATUSES = ['activa', 'inactiva']
 const LINK_STATUSES = ['activa', 'revocada']
+const WEBHOOK_EVENTS = [
+  'evaluation.created',
+  'action_plan.created',
+  'action_plan.updated',
+  'nonconformity.created',
+  'nonconformity.updated',
+  'document.approved',
+]
 
 function hasOwn(body: Record<string, any>, key: string): boolean {
   return Object.prototype.hasOwnProperty.call(body, key)
@@ -544,6 +555,14 @@ function handleNonconformities(
         updated_at: nowIso,
       }
       guestState.nonconformities.unshift(record)
+      dispatchGuestEvent('nonconformity.created', {
+        nonconformity_id: record.id,
+        title: record.title ?? null,
+        status: record.status ?? null,
+        severity: record.severity ?? null,
+        source: record.source ?? null,
+        closed_at: record.closed_at ?? null,
+      })
       return ok(config, clone(record))
     }
   }
@@ -583,6 +602,14 @@ function handleNonconformities(
         }
       }
       current.updated_at = new Date().toISOString()
+      dispatchGuestEvent('nonconformity.updated', {
+        nonconformity_id: current.id,
+        title: current.title ?? null,
+        status: current.status ?? null,
+        severity: current.severity ?? null,
+        source: current.source ?? null,
+        closed_at: current.closed_at ?? null,
+      })
       return ok(config, clone(current))
     }
     if (method === 'delete') {
@@ -867,6 +894,15 @@ function handleDocuments(
         obsoleteOtherVersions(document.owner_id, document.code, document.id, nowIso)
       }
       guestState.documents.unshift(document)
+      if (status === 'vigente') {
+        dispatchGuestEvent('document.approved', {
+          document_id: document.id,
+          code: document.code ?? null,
+          title: document.title ?? null,
+          version: document.version ?? null,
+          status: document.status ?? null,
+        })
+      }
       return ok(config, withDocumentOutput(document))
     }
   }
@@ -979,6 +1015,15 @@ function handleDocuments(
         } else if (document.status === 'borrador' || document.status === 'en_revision') {
           document.approved_at = null
         }
+      }
+      if (hasOwn(body, 'status') && document.status === 'vigente') {
+        dispatchGuestEvent('document.approved', {
+          document_id: document.id,
+          code: document.code ?? null,
+          title: document.title ?? null,
+          version: document.version ?? null,
+          status: document.status ?? null,
+        })
       }
       return ok(config, withDocumentOutput(document))
     }
@@ -1416,6 +1461,252 @@ function handleLinks(
   return null
 }
 
+function randomHex(length: number): string {
+  if (typeof crypto !== 'undefined' && 'getRandomValues' in crypto) {
+    const bytes = new Uint8Array(Math.ceil(length / 2))
+    crypto.getRandomValues(bytes)
+    return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0'))
+      .join('')
+      .slice(0, length)
+  }
+  return Array.from({ length }, () => Math.floor(Math.random() * 16).toString(16)).join('')
+}
+
+function withApiTokenOutput(token: GuestApiToken) {
+  return { ...clone(token), is_active: token.revoked_at === null }
+}
+
+function handleApiTokens(
+  config: InternalAxiosRequestConfig,
+  method: string,
+  segments: string[],
+  body: Record<string, any>
+): Promise<AxiosResponse> | AxiosResponse | null {
+  if (segments.length === 1) {
+    if (method === 'get') {
+      const list = [...guestState.apiTokens].sort(
+        (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+      )
+      return ok(config, list.map(withApiTokenOutput))
+    }
+    if (method === 'post') {
+      if (hasOwn(body, 'name') && body.name === null) {
+        return fail(config, 422, 'name cannot be null')
+      }
+      const name = requireNonEmptyString(hasOwn(body, 'name') ? body.name : undefined)
+      if (!name) return fail(config, 422, 'El nombre del token es obligatorio')
+      const nowIso = new Date().toISOString()
+      const plaintext = `gpp_guest_${randomHex(24)}`
+      const token: GuestApiToken = {
+        id: guestId('token'),
+        owner_id: GUEST_USER_ID,
+        name,
+        token_prefix: plaintext.slice(0, 12),
+        last_used_at: null,
+        revoked_at: null,
+        created_at: nowIso,
+      }
+      guestState.apiTokens.unshift(token)
+      return ok(config, { ...withApiTokenOutput(token), token: plaintext }, 201)
+    }
+  }
+
+  if (segments.length === 2 && method === 'delete') {
+    const id = segments[1]
+    const token = guestState.apiTokens.find((item) => item.id === id)
+    if (!token) return fail(config, 404, 'Token not found')
+    if (token.revoked_at === null) {
+      token.revoked_at = new Date().toISOString()
+    }
+    return ok(config, withApiTokenOutput(token))
+  }
+  return null
+}
+
+function validateWebhookUrl(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim()
+  if (!trimmed) return null
+  try {
+    const parsed = new URL(trimmed)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
+    if (!parsed.hostname || !parsed.host) return null
+    return trimmed
+  } catch {
+    return null
+  }
+}
+
+function normalizeWebhookEvents(value: unknown): string[] | null {
+  if (!Array.isArray(value) || value.length === 0) return null
+  const seen = new Set<string>()
+  const result: string[] = []
+  for (const item of value) {
+    if (typeof item !== 'string' || !WEBHOOK_EVENTS.includes(item)) return null
+    if (!seen.has(item)) {
+      seen.add(item)
+      result.push(item)
+    }
+  }
+  return result.length > 0 ? result : null
+}
+
+function webhookDeliveriesCount(webhookId: string): number {
+  return guestState.webhookDeliveries.filter((delivery) => delivery.webhook_id === webhookId).length
+}
+
+function withWebhookOutput(webhook: GuestWebhook) {
+  return { ...clone(webhook), deliveries_count: webhookDeliveriesCount(webhook.id) }
+}
+
+function sortedWebhookDeliveries(webhookId: string): GuestWebhookDelivery[] {
+  return guestState.webhookDeliveries
+    .filter((delivery) => delivery.webhook_id === webhookId)
+    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+}
+
+function dispatchGuestEvent(event: string, payload: Record<string, unknown>): void {
+  const nowIso = new Date().toISOString()
+  for (const webhook of guestState.webhooks) {
+    if (!webhook.active) continue
+    if (!Array.isArray(webhook.events) || !webhook.events.includes(event)) continue
+    guestState.webhookDeliveries.unshift({
+      id: guestId('delivery'),
+      owner_id: GUEST_USER_ID,
+      webhook_id: webhook.id,
+      event,
+      payload: clone(payload),
+      status_code: 200,
+      success: true,
+      error: null,
+      created_at: nowIso,
+    })
+  }
+}
+
+function handleWebhooks(
+  config: InternalAxiosRequestConfig,
+  method: string,
+  segments: string[],
+  body: Record<string, any>
+): Promise<AxiosResponse> | AxiosResponse | null {
+  if (segments.length === 1) {
+    if (method === 'get') {
+      const list = [...guestState.webhooks].sort(
+        (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+      )
+      return ok(config, list.map(withWebhookOutput))
+    }
+    if (method === 'post') {
+      if (hasOwn(body, 'name') && body.name === null) {
+        return fail(config, 422, 'name cannot be null')
+      }
+      const name = requireNonEmptyString(hasOwn(body, 'name') ? body.name : undefined)
+      if (!name) return fail(config, 422, 'El nombre del webhook es obligatorio')
+      if (hasOwn(body, 'url') && body.url === null) {
+        return fail(config, 422, 'url cannot be null')
+      }
+      const url = validateWebhookUrl(body.url)
+      if (!url) return fail(config, 422, 'La URL debe ser http o https válida')
+      if (!hasOwn(body, 'events') || body.events === null) {
+        return fail(config, 422, body.events === null ? 'events cannot be null' : 'Debe seleccionar al menos un evento')
+      }
+      const events = normalizeWebhookEvents(body.events)
+      if (!events) return fail(config, 422, 'Los eventos deben ser una lista válida de eventos soportados')
+      let active = true
+      if (hasOwn(body, 'active')) {
+        if (typeof body.active !== 'boolean') return fail(config, 422, 'active debe ser booleano')
+        active = body.active
+      }
+      const nowIso = new Date().toISOString()
+      const webhook: GuestWebhook = {
+        id: guestId('webhook'),
+        owner_id: GUEST_USER_ID,
+        name,
+        url,
+        secret: `whsec_${randomHex(32)}`,
+        events,
+        active,
+        created_at: nowIso,
+        updated_at: nowIso,
+      }
+      guestState.webhooks.unshift(webhook)
+      return ok(config, withWebhookOutput(webhook), 201)
+    }
+  }
+
+  if (segments.length === 3 && segments[2] === 'test' && method === 'post') {
+    const id = segments[1]
+    const webhook = guestState.webhooks.find((item) => item.id === id)
+    if (!webhook) return fail(config, 404, 'Webhook not found')
+    const delivery: GuestWebhookDelivery = {
+      id: guestId('delivery'),
+      owner_id: GUEST_USER_ID,
+      webhook_id: id,
+      event: 'webhook.test',
+      payload: { message: 'Prueba de webhook GPP', webhook_id: id },
+      status_code: 200,
+      success: true,
+      error: null,
+      created_at: new Date().toISOString(),
+    }
+    guestState.webhookDeliveries.unshift(delivery)
+    return ok(config, clone(delivery))
+  }
+
+  if (segments.length === 3 && segments[2] === 'deliveries' && method === 'get') {
+    const id = segments[1]
+    if (!guestState.webhooks.some((item) => item.id === id)) {
+      return fail(config, 404, 'Webhook not found')
+    }
+    return ok(config, clone(sortedWebhookDeliveries(id)))
+  }
+
+  if (segments.length === 2) {
+    const id = segments[1]
+    const index = guestState.webhooks.findIndex((item) => item.id === id)
+    if (index === -1) return fail(config, 404, 'Webhook not found')
+    const current = guestState.webhooks[index]
+    if (method === 'get') return ok(config, withWebhookOutput(current))
+    if (method === 'put' || method === 'patch') {
+      for (const [key, value] of Object.entries(body)) {
+        if (value === null) return fail(config, 422, `${key} cannot be null`)
+      }
+      const updates: Partial<Pick<GuestWebhook, 'name' | 'url' | 'events' | 'active'>> = {}
+      if (hasOwn(body, 'name')) {
+        const name = requireNonEmptyString(body.name)
+        if (!name) return fail(config, 422, 'El nombre del webhook es obligatorio')
+        updates.name = name
+      }
+      if (hasOwn(body, 'url')) {
+        const url = validateWebhookUrl(body.url)
+        if (!url) return fail(config, 422, 'La URL debe ser http o https válida')
+        updates.url = url
+      }
+      if (hasOwn(body, 'events')) {
+        const events = normalizeWebhookEvents(body.events)
+        if (!events) return fail(config, 422, 'Los eventos deben ser una lista válida de eventos soportados')
+        updates.events = events
+      }
+      if (hasOwn(body, 'active')) {
+        if (typeof body.active !== 'boolean') return fail(config, 422, 'active debe ser booleano')
+        updates.active = body.active
+      }
+      Object.assign(current, updates)
+      current.updated_at = new Date().toISOString()
+      return ok(config, withWebhookOutput(current))
+    }
+    if (method === 'delete') {
+      guestState.webhookDeliveries = guestState.webhookDeliveries.filter(
+        (delivery) => delivery.webhook_id !== id
+      )
+      guestState.webhooks.splice(index, 1)
+      return ok(config, { message: 'Deleted successfully' })
+    }
+  }
+  return null
+}
+
 function handlePublicLinks(
   config: InternalAxiosRequestConfig,
   method: string,
@@ -1726,6 +2017,14 @@ export async function guestAdapter(config: InternalAxiosRequestConfig): Promise<
           updated_at: nowIso,
         }
         guestState.evaluations.unshift(evaluation)
+        dispatchGuestEvent('evaluation.created', {
+          evaluation_id: evaluation.id,
+          general_pct: evaluation.general_pct ?? null,
+          pa_pct: evaluation.pa_pct ?? null,
+          po_pct: evaluation.po_pct ?? null,
+          site_id: evaluation.site_id ?? null,
+          public_link_id: evaluation.public_link_id ?? null,
+        })
         return ok(config, clone(evaluation), 201)
       }
     }
@@ -1835,6 +2134,13 @@ export async function guestAdapter(config: InternalAxiosRequestConfig): Promise<
           updated_at: nowIso,
         }
         guestState.actionPlans.unshift(plan)
+        dispatchGuestEvent('action_plan.created', {
+          action_plan_id: plan.id,
+          evaluation_id: plan.evaluation_id ?? null,
+          status: plan.status ?? null,
+          progress: plan.progress ?? null,
+          title: (plan as unknown as { title?: string }).title || plan.action || '',
+        })
         return ok(config, clone(plan), 201)
       }
     }
@@ -1877,6 +2183,13 @@ export async function guestAdapter(config: InternalAxiosRequestConfig): Promise<
           }
         }
         current.updated_at = new Date().toISOString()
+        dispatchGuestEvent('action_plan.updated', {
+          action_plan_id: current.id,
+          evaluation_id: current.evaluation_id ?? null,
+          status: current.status ?? null,
+          progress: current.progress ?? null,
+          title: (current as unknown as { title?: string }).title || current.action || '',
+        })
         return ok(config, clone(current))
       }
       if (method === 'delete') {
@@ -2088,6 +2401,18 @@ export async function guestAdapter(config: InternalAxiosRequestConfig): Promise<
   // Public self-assessment links (Roadmap Phase 3B S3)
   if (segments[0] === 'links') {
     const handled = handleLinks(config, method, segments, body)
+    if (handled) return handled
+  }
+
+  // Personal API tokens (Roadmap Phase 3D S1)
+  if (segments[0] === 'api-tokens') {
+    const handled = handleApiTokens(config, method, segments, body)
+    if (handled) return handled
+  }
+
+  // Webhooks (Roadmap Phase 3D S2)
+  if (segments[0] === 'webhooks') {
+    const handled = handleWebhooks(config, method, segments, body)
     if (handled) return handled
   }
 

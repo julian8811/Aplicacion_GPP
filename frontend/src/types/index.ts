@@ -538,6 +538,68 @@ export type SupplierInput = Omit<
   'id' | 'owner_id' | 'created_at' | 'updated_at' | 'overall_score' | 'performance_pct'
 >
 
+// Personal API tokens (Roadmap Phase 3D S1)
+export interface ApiToken {
+  id: string
+  owner_id?: string
+  name: string
+  token_prefix: string
+  last_used_at?: string | null
+  revoked_at?: string | null
+  created_at?: string
+  is_active: boolean
+}
+
+export interface ApiTokenCreated extends ApiToken {
+  token: string
+}
+
+// Webhooks (Roadmap Phase 3D S2)
+export const SUPPORTED_WEBHOOK_EVENTS = [
+  'evaluation.created',
+  'action_plan.created',
+  'action_plan.updated',
+  'nonconformity.created',
+  'nonconformity.updated',
+  'document.approved',
+] as const
+
+export type WebhookEvent = (typeof SUPPORTED_WEBHOOK_EVENTS)[number]
+
+export interface Webhook {
+  id: string
+  owner_id?: string
+  name: string
+  url: string
+  secret: string
+  events: WebhookEvent[]
+  active: boolean
+  created_at?: string
+  updated_at?: string
+  deliveries_count: number
+}
+
+export interface WebhookInput {
+  name: string
+  url: string
+  events: WebhookEvent[]
+  active?: boolean
+}
+
+export interface WebhookDelivery {
+  id: string
+  owner_id?: string
+  webhook_id: string
+  event: string
+  payload: Record<string, unknown>
+  status_code: number | null
+  success: boolean
+  error: string | null
+  created_at?: string
+}
+
+export type WebhookTestResponse = WebhookDelivery
+
 // API Response types
 export interface ApiError {
   error: string

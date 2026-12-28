@@ -24,6 +24,8 @@ import {
   Sparkles,
   Building2,
   Share2,
+  KeyRound,
+  Webhook,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -76,6 +78,8 @@ const navGroups: Array<{ label: string; items: NavItem[] }> = [
     label: 'Sistema',
     items: [
       { to: '/sites', icon: Building2, label: 'Sedes' },
+      { to: '/api-tokens', icon: KeyRound, label: 'Tokens de API' },
+      { to: '/webhooks', icon: Webhook, label: 'Webhooks' },
       { to: '/settings', icon: Settings, label: 'Configuracion' },
     ],
   },
@@ -109,6 +113,8 @@ const iconMap: Record<string, LucideIcon> = {
   Sparkles,
   Building2,
   Share2,
+  KeyRound,
+  Webhook,
 }
 
 export function Sidebar({ collapsed, overdueCount = 0, adminLinks = [] }: SidebarProps) {

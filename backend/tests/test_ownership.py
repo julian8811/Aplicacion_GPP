@@ -30,6 +30,10 @@ import app.api.nonconformities as nonconformities_module
 import app.api.audits as audits_module
 import app.api.documents as documents_module
 import app.api.suppliers as suppliers_module
+import app.api.training as training_module
+import app.api.assistant as assistant_module
+import app.api.sites as sites_module
+import app.api.links as links_module
 import app.auth.router as auth_module
 from app.email.resend_client import resend_client as resend_singleton
 
@@ -228,6 +232,10 @@ def fake_db(monkeypatch):
         audits_module,
         documents_module,
         suppliers_module,
+        training_module,
+        assistant_module,
+        sites_module,
+        links_module,
     ]
     for module in modules:
         monkeypatch.setattr(module, "get_db", lambda: db, raising=False)

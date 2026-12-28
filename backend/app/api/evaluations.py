@@ -1,4 +1,5 @@
 from fastapi import APIRouter, HTTPException, Depends
+from app.api._ownership import ensure_owned
 from app.api.matrices import MATRIZ_PA, MATRIZ_PO
 from app.core.dependencies import get_current_user
 from app.core.supabase import get_db
@@ -16,6 +17,7 @@ class EvaluationCreate(BaseModel):
     evaluaciones_pa: Dict[str, Dict[str, int]] = {}
     evaluaciones_po: Dict[str, Dict[str, int]] = {}
     establishment_name: Optional[str] = None
+    site_id: Optional[str] = None
 
 
 class EvaluationUpdate(BaseModel):
@@ -25,6 +27,7 @@ class EvaluationUpdate(BaseModel):
     evaluaciones_pa: Optional[Dict[str, Dict[str, int]]] = None
     evaluaciones_po: Optional[Dict[str, Dict[str, int]]] = None
     establishment_name: Optional[str] = None
+    site_id: Optional[str] = None
 
 
 def _build_questions_from_evals(
@@ -123,6 +126,8 @@ async def list_evaluations(user: dict = Depends(get_current_user)):
 async def create_evaluation(data: EvaluationCreate, user: dict = Depends(get_current_user)):
     """Create a new evaluation"""
     supabase = get_db()
+    if data.site_id is not None:
+        ensure_owned(supabase, "sites", data.site_id, user["id"], "Site not found")
     establishment_name = data.establishment_name
     if not establishment_name:
         try:
@@ -144,6 +149,7 @@ async def create_evaluation(data: EvaluationCreate, user: dict = Depends(get_cur
         "evaluaciones_po": data.evaluaciones_po,
         "owner_id": user["id"],
         "establishment_name": establishment_name,
+        "site_id": data.site_id,
     }
     response = supabase.table("evaluations").insert(evaluation_data).execute()
     return response.data[0] if response.data else None
@@ -197,6 +203,8 @@ async def update_evaluation(evaluation_id: str, data: EvaluationUpdate, user: di
     response = supabase.table("evaluations").select("*").eq("id", evaluation_id).eq("owner_id", user["id"]).execute()
     if not response.data:
         raise HTTPException(status_code=404, detail="Evaluation not found")
+    if data.site_id is not None:
+        ensure_owned(supabase, "sites", data.site_id, user["id"], "Site not found")
 
     update_data = {k: v for k, v in data.model_dump().items() if v is not None}
     response = (

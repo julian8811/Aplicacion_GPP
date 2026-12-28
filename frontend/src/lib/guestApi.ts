@@ -3,8 +3,13 @@ import {
   GUEST_USER_ID,
   MATRIZ_PA,
   MATRIZ_PO,
+  assistantAspectOptions,
+  buildAssistantActionPlanDraft,
+  buildAssistantRootCause,
+  buildAssistantSummary,
   clone,
   computeBreakdown,
+  computeMaturity,
   computeRecommendations,
   computeResultSummary,
   computeStandards,
@@ -12,21 +17,28 @@ import {
   guestId,
   guestState,
   parseDueDateMs,
+  resolveAssistantEvaluation,
+  round1 as pythonRound1,
   computeRiskComputed,
   computeSupplierComputed,
   type GuestActionPlan,
   type GuestAudit,
   type GuestAuditFinding,
   type GuestDocument,
+  type GuestDocumentAcknowledgment,
   type GuestEvaluation,
   type GuestNonconformity,
   type GuestNotificationPreferences,
   type GuestProcess,
+  type GuestPublicLink,
+  type GuestQuestion,
   type GuestRatingValues,
   type GuestRisk,
   type GuestSchedule,
+  type GuestSite,
   type GuestSupplier,
   type GuestTemplate,
+  type GuestTrainingRecord,
 } from './guestData'
 import { parseLocalDate, toLocalDateString } from './utils'
 
@@ -158,6 +170,10 @@ const FINDING_STATUSES = ['abierto', 'en_tratamiento', 'cerrado']
 const DOC_TYPES = ['procedimiento', 'politica', 'formato', 'registro', 'instructivo']
 const DOC_STATUSES = ['borrador', 'en_revision', 'vigente', 'obsoleto']
 const SUPPLIER_STATUSES = ['homologado', 'en_evaluacion', 'rechazado', 'suspendido']
+const TRAINING_MODALITIES = ['presencial', 'virtual', 'mixta']
+const TRAINING_STATUSES = ['planificado', 'en_curso', 'completado', 'cancelado']
+const SITE_STATUSES = ['activa', 'inactiva']
+const LINK_STATUSES = ['activa', 'revocada']
 
 function hasOwn(body: Record<string, any>, key: string): boolean {
   return Object.prototype.hasOwnProperty.call(body, key)
@@ -251,6 +267,45 @@ function auditExists(id: unknown): boolean {
 
 function nonconformityExists(id: unknown): boolean {
   return typeof id === 'string' && guestState.nonconformities.some((nc) => nc.id === id)
+}
+
+function siteExists(id: unknown): boolean {
+  return typeof id === 'string' && guestState.sites.some((site) => site.id === id)
+}
+
+function publicLinkSubmissionsCount(linkId: string): number {
+  return guestState.evaluations.filter((evaluation) => evaluation.public_link_id === linkId).length
+}
+
+function withPublicLinkOutput(link: GuestPublicLink) {
+  return { ...clone(link), submissions_count: publicLinkSubmissionsCount(link.id) }
+}
+
+function generatePublicToken(): string {
+  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
+    return crypto.randomUUID().replace(/-/g, '')
+  }
+  return Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join('')
+}
+
+function activePublicLinkByToken(token: string): GuestPublicLink | null {
+  const link = guestState.publicLinks.find((item) => item.token === token)
+  if (!link) return null
+  if (link.status !== 'activa') return null
+  if (link.expires_at && link.expires_at < toLocalDateString()) return null
+  return link
+}
+
+function siteNameFor(link: GuestPublicLink): string | null {
+  if (!link.site_id) return null
+  const site = guestState.sites.find((item) => item.id === link.site_id)
+  return site ? site.name : null
+}
+
+function firstQuestionFor(matrix: typeof MATRIZ_PA, aspect: string): GuestQuestion {
+  const categories = matrix[aspect]
+  const firstCategory = Object.values(categories)[0]
+  return firstCategory[0]
 }
 
 function withRiskOutput(risk: GuestRisk): GuestRisk {
@@ -739,6 +794,14 @@ function obsoleteOtherVersions(ownerId: string, code: string, excludeId: string 
   }
 }
 
+function documentAckCount(documentId: string): number {
+  return guestState.documentAcknowledgments.filter((ack) => ack.document_id === documentId).length
+}
+
+function withDocumentOutput(document: GuestDocument): GuestDocument & { acknowledgments_count: number } {
+  return { ...clone(document), acknowledgments_count: documentAckCount(document.id) }
+}
+
 function handleDocuments(
   config: InternalAxiosRequestConfig,
   method: string,
@@ -760,7 +823,7 @@ function handleDocuments(
   if (segments.length === 1) {
     if (method === 'get') {
       const list = [...guestState.documents].sort(compareDocuments)
-      return ok(config, clone(list))
+      return ok(config, list.map(withDocumentOutput))
     }
     if (method === 'post') {
       const code = requireNonEmptyString(hasOwn(body, 'code') ? body.code : undefined)
@@ -804,7 +867,46 @@ function handleDocuments(
         obsoleteOtherVersions(document.owner_id, document.code, document.id, nowIso)
       }
       guestState.documents.unshift(document)
-      return ok(config, clone(document))
+      return ok(config, withDocumentOutput(document))
+    }
+  }
+
+  if (segments.length === 3 && segments[2] === 'acknowledgments') {
+    const documentId = segments[1]
+    if (!guestState.documents.some((doc) => doc.id === documentId)) {
+      return fail(config, 404, 'Document not found')
+    }
+    if (method === 'get') {
+      const list = guestState.documentAcknowledgments
+        .filter((ack) => ack.document_id === documentId)
+        .sort((a, b) => new Date(b.acknowledged_at).getTime() - new Date(a.acknowledged_at).getTime())
+      return ok(config, clone(list))
+    }
+    if (method === 'post') {
+      const readerName = requireNonEmptyString(hasOwn(body, 'reader_name') ? body.reader_name : undefined)
+      if (!readerName) {
+        return fail(
+          config,
+          422,
+          body.reader_name === null ? 'reader_name cannot be null' : 'El nombre del lector es obligatorio'
+        )
+      }
+      const checked = validateCreateFields(body, [
+        { key: 'reader_email', nullableOnCreate: true },
+        { key: 'notes', nullableOnCreate: true },
+      ])
+      if (!checked.ok) return fail(config, 422, checked.detail)
+      const acknowledgment: GuestDocumentAcknowledgment = {
+        id: guestId('ack'),
+        owner_id: GUEST_USER_ID,
+        document_id: documentId,
+        reader_name: readerName,
+        reader_email: checked.value.reader_email ?? null,
+        notes: checked.value.notes ?? null,
+        acknowledged_at: new Date().toISOString(),
+      }
+      guestState.documentAcknowledgments.unshift(acknowledgment)
+      return ok(config, clone(acknowledgment))
     }
   }
 
@@ -837,14 +939,14 @@ function handleDocuments(
     source.status = 'obsoleto'
     source.updated_at = nowIso
     guestState.documents.unshift(cloneDoc)
-    return ok(config, clone(cloneDoc))
+    return ok(config, withDocumentOutput(cloneDoc))
   }
 
   if (segments.length === 2) {
     const id = segments[1]
     const document = guestState.documents.find((doc) => doc.id === id)
     if (!document) return fail(config, 404, 'Document not found')
-    if (method === 'get') return ok(config, clone(document))
+    if (method === 'get') return ok(config, withDocumentOutput(document))
     if (method === 'put' || method === 'patch') {
       const checked = validateUpdateFields(body, baseRules)
       if (!checked.ok) return fail(config, 422, checked.detail)
@@ -878,9 +980,12 @@ function handleDocuments(
           document.approved_at = null
         }
       }
-      return ok(config, clone(document))
+      return ok(config, withDocumentOutput(document))
     }
     if (method === 'delete') {
+      guestState.documentAcknowledgments = guestState.documentAcknowledgments.filter(
+        (ack) => ack.document_id !== id
+      )
       guestState.documents = guestState.documents.filter((doc) => doc.id !== id)
       return ok(config, { message: 'Deleted successfully' })
     }
@@ -983,6 +1088,473 @@ function handleSuppliers(
   return null
 }
 
+function handleTraining(
+  config: InternalAxiosRequestConfig,
+  method: string,
+  segments: string[],
+  body: Record<string, any>
+): Promise<AxiosResponse> | AxiosResponse | null {
+  const nullableRules: FieldRule[] = [
+    { key: 'role', nullableOnCreate: true, nullableOnUpdate: true },
+    { key: 'category', nullableOnCreate: true, nullableOnUpdate: true },
+    { key: 'provider', nullableOnCreate: true, nullableOnUpdate: true },
+    { key: 'planned_date', nullableOnCreate: true, nullableOnUpdate: true },
+    { key: 'completion_date', nullableOnCreate: true, nullableOnUpdate: true },
+    { key: 'score', nullableOnCreate: true, nullableOnUpdate: true },
+    { key: 'certificate_url', nullableOnCreate: true, nullableOnUpdate: true },
+    { key: 'observations', nullableOnCreate: true, nullableOnUpdate: true },
+  ]
+  const nonNullableRules: FieldRule[] = [
+    { key: 'modality', enumValues: TRAINING_MODALITIES },
+    { key: 'status', enumValues: TRAINING_STATUSES },
+  ]
+
+  if (segments.length === 1) {
+    if (method === 'get') {
+      const list = [...guestState.trainingRecords].sort(
+        (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+      )
+      return ok(config, clone(list))
+    }
+    if (method === 'post') {
+      const courseName = requireNonEmptyString(hasOwn(body, 'course_name') ? body.course_name : undefined)
+      if (!courseName) {
+        return fail(
+          config,
+          422,
+          body.course_name === null ? 'course_name cannot be null' : 'El nombre del curso es obligatorio'
+        )
+      }
+      const participantName = requireNonEmptyString(
+        hasOwn(body, 'participant_name') ? body.participant_name : undefined
+      )
+      if (!participantName) {
+        return fail(
+          config,
+          422,
+          body.participant_name === null
+            ? 'participant_name cannot be null'
+            : 'El nombre del participante es obligatorio'
+        )
+      }
+      const checked = validateCreateFields(body, [
+        { key: 'modality', nullableOnCreate: true, enumValues: TRAINING_MODALITIES },
+        { key: 'status', nullableOnCreate: true, enumValues: TRAINING_STATUSES },
+        ...nullableRules,
+      ])
+      if (!checked.ok) return fail(config, 422, checked.detail)
+
+      let hours = 0
+      if (hasOwn(body, 'hours') && body.hours !== null) {
+        const parsed = asInt(body.hours)
+        if (parsed === null || parsed < 0) {
+          return fail(config, 422, 'Las horas deben ser un entero mayor o igual a 0')
+        }
+        hours = parsed
+      }
+      let score: number | null = null
+      if (hasOwn(body, 'score') && body.score !== null) {
+        const parsed = requireIntRange(body.score, 0, 100)
+        if (parsed === null) return fail(config, 422, 'La calificación debe estar entre 0 y 100')
+        score = parsed
+      }
+
+      const nowIso = new Date().toISOString()
+      const record: GuestTrainingRecord = {
+        id: guestId('training'),
+        owner_id: GUEST_USER_ID,
+        course_name: courseName,
+        participant_name: participantName,
+        role: checked.value.role ?? null,
+        category: checked.value.category ?? null,
+        modality: checked.value.modality ?? 'presencial',
+        provider: checked.value.provider ?? null,
+        planned_date: checked.value.planned_date ?? null,
+        completion_date: checked.value.completion_date ?? null,
+        hours,
+        status: checked.value.status ?? 'planificado',
+        score,
+        certificate_url: checked.value.certificate_url ?? null,
+        observations: checked.value.observations ?? null,
+        created_at: nowIso,
+        updated_at: nowIso,
+      }
+      guestState.trainingRecords.unshift(record)
+      return ok(config, clone(record))
+    }
+  }
+
+  if (segments.length === 2) {
+    const id = segments[1]
+    const index = guestState.trainingRecords.findIndex((record) => record.id === id)
+    if (index === -1) return fail(config, 404, 'Training record not found')
+    const current = guestState.trainingRecords[index]
+    if (method === 'get') return ok(config, clone(current))
+    if (method === 'put' || method === 'patch') {
+      const checked = validateUpdateFields(body, [...nonNullableRules, ...nullableRules])
+      if (!checked.ok) return fail(config, 422, checked.detail)
+      const updates = checked.value
+
+      if (hasOwn(body, 'course_name')) {
+        if (body.course_name === null) return fail(config, 422, 'course_name cannot be null')
+        const courseName = requireNonEmptyString(body.course_name)
+        if (!courseName) return fail(config, 422, 'El nombre del curso es obligatorio')
+        updates.course_name = courseName
+      }
+      if (hasOwn(body, 'participant_name')) {
+        if (body.participant_name === null) return fail(config, 422, 'participant_name cannot be null')
+        const participantName = requireNonEmptyString(body.participant_name)
+        if (!participantName) return fail(config, 422, 'El nombre del participante es obligatorio')
+        updates.participant_name = participantName
+      }
+      if (hasOwn(body, 'hours')) {
+        if (body.hours === null) return fail(config, 422, 'hours cannot be null')
+        const parsed = asInt(body.hours)
+        if (parsed === null || parsed < 0) {
+          return fail(config, 422, 'Las horas deben ser un entero mayor o igual a 0')
+        }
+        updates.hours = parsed
+      }
+      if (hasOwn(body, 'score')) {
+        if (body.score === null) {
+          updates.score = null
+        } else {
+          const parsed = requireIntRange(body.score, 0, 100)
+          if (parsed === null) return fail(config, 422, 'La calificación debe estar entre 0 y 100')
+          updates.score = parsed
+        }
+      }
+
+      if (Object.keys(updates).length === 0) return ok(config, clone(current))
+      Object.assign(current, updates)
+      current.updated_at = new Date().toISOString()
+      return ok(config, clone(current))
+    }
+    if (method === 'delete') {
+      guestState.trainingRecords.splice(index, 1)
+      return ok(config, { message: 'Deleted successfully' })
+    }
+  }
+  return null
+}
+
+function handleSites(
+  config: InternalAxiosRequestConfig,
+  method: string,
+  segments: string[],
+  body: Record<string, any>
+): Promise<AxiosResponse> | AxiosResponse | null {
+  const rules: FieldRule[] = [
+    { key: 'status', nullableOnCreate: true, enumValues: SITE_STATUSES },
+    { key: 'code', nullableOnCreate: true, nullableOnUpdate: true },
+    { key: 'address', nullableOnCreate: true, nullableOnUpdate: true },
+    { key: 'responsible', nullableOnCreate: true, nullableOnUpdate: true },
+  ]
+
+  if (segments.length === 1) {
+    if (method === 'get') {
+      const list = [...guestState.sites].sort((a, b) => a.name.localeCompare(b.name))
+      return ok(config, clone(list))
+    }
+    if (method === 'post') {
+      if (hasOwn(body, 'name') && body.name === null) {
+        return fail(config, 422, 'name cannot be null')
+      }
+      const name = requireNonEmptyString(hasOwn(body, 'name') ? body.name : undefined)
+      if (!name) return fail(config, 422, 'El nombre de la sede es obligatorio')
+      const checked = validateCreateFields(body, rules)
+      if (!checked.ok) return fail(config, 422, checked.detail)
+      const nowIso = new Date().toISOString()
+      const site: GuestSite = {
+        id: guestId('site'),
+        owner_id: GUEST_USER_ID,
+        name,
+        code: checked.value.code ?? null,
+        address: checked.value.address ?? null,
+        responsible: checked.value.responsible ?? null,
+        status: (checked.value.status ?? 'activa') as GuestSite['status'],
+        created_at: nowIso,
+        updated_at: nowIso,
+      }
+      guestState.sites.push(site)
+      return ok(config, clone(site))
+    }
+  }
+
+  if (segments.length === 2) {
+    const id = segments[1]
+    const index = guestState.sites.findIndex((site) => site.id === id)
+    if (index === -1) return fail(config, 404, 'Site not found')
+    const current = guestState.sites[index]
+    if (method === 'get') return ok(config, clone(current))
+    if (method === 'put' || method === 'patch') {
+      const checked = validateUpdateFields(body, rules)
+      if (!checked.ok) return fail(config, 422, checked.detail)
+      const updates = checked.value
+      if (hasOwn(body, 'name')) {
+        if (body.name === null) return fail(config, 422, 'name cannot be null')
+        const name = requireNonEmptyString(body.name)
+        if (!name) return fail(config, 422, 'El nombre de la sede es obligatorio')
+        updates.name = name
+      }
+      Object.assign(current, updates)
+      current.updated_at = new Date().toISOString()
+      return ok(config, clone(current))
+    }
+    if (method === 'delete') {
+      for (const evaluation of guestState.evaluations) {
+        if (evaluation.site_id === id) evaluation.site_id = null
+      }
+      for (const link of guestState.publicLinks) {
+        if (link.site_id === id) link.site_id = null
+      }
+      guestState.sites.splice(index, 1)
+      return ok(config, { message: 'Deleted successfully' })
+    }
+  }
+  return null
+}
+
+function handleLinks(
+  config: InternalAxiosRequestConfig,
+  method: string,
+  segments: string[],
+  body: Record<string, any>
+): Promise<AxiosResponse> | AxiosResponse | null {
+  const rules: FieldRule[] = [
+    { key: 'site_id', nullableOnCreate: true, nullableOnUpdate: true },
+    { key: 'expires_at', nullableOnCreate: true, nullableOnUpdate: true },
+    { key: 'status', enumValues: LINK_STATUSES },
+  ]
+
+  if (segments.length === 1) {
+    if (method === 'get') {
+      const list = [...guestState.publicLinks].sort(
+        (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+      )
+      return ok(config, list.map(withPublicLinkOutput))
+    }
+    if (method === 'post') {
+      if (hasOwn(body, 'label') && body.label === null) {
+        return fail(config, 422, 'label cannot be null')
+      }
+      const label = requireNonEmptyString(hasOwn(body, 'label') ? body.label : undefined)
+      if (!label) return fail(config, 422, 'El nombre del enlace es obligatorio')
+      const checked = validateCreateFields(body, [
+        { key: 'site_id', nullableOnCreate: true },
+        { key: 'expires_at', nullableOnCreate: true },
+        { key: 'status', nullableOnCreate: true, enumValues: LINK_STATUSES },
+      ])
+      if (!checked.ok) return fail(config, 422, checked.detail)
+      if (checked.value.site_id !== undefined && checked.value.site_id !== null) {
+        if (typeof checked.value.site_id !== 'string') {
+          return fail(config, 422, 'site_id must be a string')
+        }
+        if (!siteExists(checked.value.site_id)) return fail(config, 404, 'Site not found')
+      }
+      const nowIso = new Date().toISOString()
+      const link: GuestPublicLink = {
+        id: guestId('link'),
+        owner_id: GUEST_USER_ID,
+        token: generatePublicToken(),
+        label,
+        site_id: checked.value.site_id ?? null,
+        status: (checked.value.status ?? 'activa') as GuestPublicLink['status'],
+        expires_at: checked.value.expires_at ?? null,
+        created_at: nowIso,
+        updated_at: nowIso,
+      }
+      guestState.publicLinks.unshift(link)
+      return ok(config, withPublicLinkOutput(link))
+    }
+  }
+
+  if (segments.length === 3 && segments[2] === 'regenerate' && method === 'post') {
+    const id = segments[1]
+    const link = guestState.publicLinks.find((item) => item.id === id)
+    if (!link) return fail(config, 404, 'Link not found')
+    link.token = generatePublicToken()
+    link.updated_at = new Date().toISOString()
+    return ok(config, withPublicLinkOutput(link))
+  }
+
+  if (segments.length === 2) {
+    const id = segments[1]
+    const index = guestState.publicLinks.findIndex((link) => link.id === id)
+    if (index === -1) return fail(config, 404, 'Link not found')
+    const current = guestState.publicLinks[index]
+    if (method === 'get') return ok(config, withPublicLinkOutput(current))
+    if (method === 'put' || method === 'patch') {
+      const checked = validateUpdateFields(body, rules)
+      if (!checked.ok) return fail(config, 422, checked.detail)
+      const updates = checked.value
+      if (hasOwn(body, 'label')) {
+        if (body.label === null) return fail(config, 422, 'label cannot be null')
+        const label = requireNonEmptyString(body.label)
+        if (!label) return fail(config, 422, 'El nombre del enlace es obligatorio')
+        updates.label = label
+      }
+      if (hasOwn(body, 'status') && body.status === null) {
+        return fail(config, 422, 'status cannot be null')
+      }
+      if (updates.site_id !== undefined && updates.site_id !== null) {
+        if (typeof updates.site_id !== 'string') return fail(config, 422, 'site_id must be a string')
+        if (!siteExists(updates.site_id)) return fail(config, 404, 'Site not found')
+      }
+      Object.assign(current, updates)
+      current.updated_at = new Date().toISOString()
+      return ok(config, withPublicLinkOutput(current))
+    }
+    if (method === 'delete') {
+      for (const evaluation of guestState.evaluations) {
+        if (evaluation.public_link_id === id) evaluation.public_link_id = null
+      }
+      guestState.publicLinks.splice(index, 1)
+      return ok(config, { message: 'Deleted successfully' })
+    }
+  }
+  return null
+}
+
+function handlePublicLinks(
+  config: InternalAxiosRequestConfig,
+  method: string,
+  segments: string[],
+  body: Record<string, any>
+): Promise<AxiosResponse> | AxiosResponse | null {
+  if (segments[0] !== 'public' || segments[1] !== 'links') return null
+
+  if (method === 'get' && segments.length === 3) {
+    const link = activePublicLinkByToken(segments[2])
+    if (!link) return fail(config, 404, 'Link not found')
+    const aspects = [
+      ...Object.keys(MATRIZ_PA).map((aspect) => ({
+        aspect,
+        category: 'PA' as const,
+        question: firstQuestionFor(MATRIZ_PA, aspect).pregunta,
+      })),
+      ...Object.keys(MATRIZ_PO).map((aspect) => ({
+        aspect,
+        category: 'PO' as const,
+        question: firstQuestionFor(MATRIZ_PO, aspect).pregunta,
+      })),
+    ]
+    return ok(config, {
+      label: link.label,
+      establishment_name: guestState.profile.establishment_name ?? null,
+      site_name: siteNameFor(link),
+      aspects,
+    })
+  }
+
+  if (method === 'post' && segments.length === 4 && segments[3] === 'submit') {
+    const link = activePublicLinkByToken(segments[2])
+    if (!link) return fail(config, 404, 'Link not found')
+
+    const rawScores = body.scores
+    if (!rawScores || typeof rawScores !== 'object' || Array.isArray(rawScores)) {
+      return fail(config, 422, 'scores must be an object with all 7 aspects')
+    }
+    const requiredPa = Object.keys(MATRIZ_PA)
+    const requiredPo = Object.keys(MATRIZ_PO)
+    const requiredAspects = [...requiredPa, ...requiredPo]
+    const providedKeys = Object.keys(rawScores)
+    for (const aspect of requiredAspects) {
+      if (!hasOwn(rawScores, aspect)) {
+        return fail(config, 422, `Missing aspect score: ${aspect}`)
+      }
+    }
+    for (const key of providedKeys) {
+      if (!requiredAspects.includes(key)) {
+        return fail(config, 422, `Unknown aspect score: ${key}`)
+      }
+    }
+    const scores: Record<string, number> = {}
+    for (const aspect of requiredAspects) {
+      const raw = rawScores[aspect]
+      if (
+        typeof raw !== 'number' ||
+        !Number.isInteger(raw) ||
+        raw < 0 ||
+        raw > 5
+      ) {
+        return fail(config, 422, `Score for ${aspect} must be an integer between 0 and 5`)
+      }
+      scores[aspect] = raw
+    }
+
+    let respondentName: string | null = null
+    if (hasOwn(body, 'respondent_name') && body.respondent_name !== null && body.respondent_name !== undefined) {
+      if (typeof body.respondent_name !== 'string') {
+        return fail(config, 422, 'respondent_name must be a string')
+      }
+      const trimmed = body.respondent_name.trim()
+      respondentName = trimmed ? trimmed : null
+    }
+
+    const evalsPa: GuestRatingValues = {}
+    for (const aspect of requiredPa) {
+      evalsPa[aspect] = { [firstQuestionFor(MATRIZ_PA, aspect).id]: scores[aspect] }
+    }
+    const evalsPo: GuestRatingValues = {}
+    for (const aspect of requiredPo) {
+      evalsPo[aspect] = { [firstQuestionFor(MATRIZ_PO, aspect).id]: scores[aspect] }
+    }
+
+    const paAspectPcts = requiredPa.map((aspect) => (scores[aspect] / 5) * 100)
+    const poAspectPcts = requiredPo.map((aspect) => (scores[aspect] / 5) * 100)
+    const allAspectPcts = [...paAspectPcts, ...poAspectPcts]
+    const paPct = pythonRound1(paAspectPcts.reduce((a, b) => a + b, 0) / paAspectPcts.length)
+    const poPct = pythonRound1(poAspectPcts.reduce((a, b) => a + b, 0) / poAspectPcts.length)
+    const generalPct = pythonRound1(allAspectPcts.reduce((a, b) => a + b, 0) / allAspectPcts.length)
+
+    const nowIso = new Date().toISOString()
+    const evaluation: GuestEvaluation = {
+      id: guestId('eval'),
+      user_id: link.owner_id,
+      owner_id: link.owner_id,
+      fecha: toLocalDateString(),
+      general_pct: generalPct,
+      pa_pct: paPct,
+      po_pct: poPct,
+      evaluaciones_pa: evalsPa,
+      evaluaciones_po: evalsPo,
+      establishment_name: siteNameFor(link) || link.label,
+      site_id: link.site_id,
+      public_link_id: link.id,
+      respondent_name: respondentName,
+      created_at: nowIso,
+      updated_at: nowIso,
+    }
+    guestState.evaluations.unshift(evaluation)
+
+    const maturity = computeMaturity(generalPct, {})
+    return ok(config, {
+      evaluation_id: evaluation.id,
+      general_pct: generalPct,
+      pa_pct: paPct,
+      po_pct: poPct,
+      maturity_code: maturity.overall.code,
+      maturity_label: maturity.overall.label,
+    })
+  }
+
+  return null
+}
+
+function handleDocumentAcknowledgments(
+  config: InternalAxiosRequestConfig,
+  method: string,
+  segments: string[]
+): Promise<AxiosResponse> | AxiosResponse | null {
+  if (segments.length !== 2 || method !== 'delete') return null
+  const id = segments[1]
+  const index = guestState.documentAcknowledgments.findIndex((ack) => ack.id === id)
+  if (index === -1) return fail(config, 404, 'Acknowledgment not found')
+  guestState.documentAcknowledgments.splice(index, 1)
+  return ok(config, { message: 'Deleted successfully' })
+}
+
 export async function guestAdapter(config: InternalAxiosRequestConfig): Promise<AxiosResponse> {
   const { path, method, query, segments, body } = parseRequest(config)
 
@@ -1008,6 +1580,14 @@ export async function guestAdapter(config: InternalAxiosRequestConfig): Promise<
         return ok(config, clone(list))
       }
       if (method === 'post') {
+        let siteId: string | null = null
+        if (hasOwn(body, 'site_id') && body.site_id !== null && body.site_id !== undefined) {
+          if (typeof body.site_id !== 'string') {
+            return fail(config, 422, 'site_id must be a string')
+          }
+          if (!siteExists(body.site_id)) return fail(config, 404, 'Site not found')
+          siteId = body.site_id
+        }
         const nowIso = new Date().toISOString()
         const evaluation: GuestEvaluation = {
           id: guestId('eval'),
@@ -1020,6 +1600,9 @@ export async function guestAdapter(config: InternalAxiosRequestConfig): Promise<
           evaluaciones_pa: (body.evaluaciones_pa || {}) as GuestRatingValues,
           evaluaciones_po: (body.evaluaciones_po || {}) as GuestRatingValues,
           establishment_name: body.establishment_name ?? guestState.profile.establishment_name ?? undefined,
+          site_id: siteId,
+          public_link_id: null,
+          respondent_name: null,
           created_at: nowIso,
           updated_at: nowIso,
         }
@@ -1037,6 +1620,14 @@ export async function guestAdapter(config: InternalAxiosRequestConfig): Promise<
         return ok(config, clone(enrichEvaluation(evaluation)))
       }
       if (method === 'put' || method === 'patch') {
+        let siteIdUpdate: string | undefined
+        if (hasOwn(body, 'site_id') && body.site_id !== null && body.site_id !== undefined) {
+          if (typeof body.site_id !== 'string') {
+            return fail(config, 422, 'site_id must be a string')
+          }
+          if (!siteExists(body.site_id)) return fail(config, 404, 'Site not found')
+          siteIdUpdate = body.site_id
+        }
         const keys: Array<keyof GuestEvaluation> = [
           'fecha',
           'general_pct',
@@ -1050,6 +1641,9 @@ export async function guestAdapter(config: InternalAxiosRequestConfig): Promise<
           if (Object.prototype.hasOwnProperty.call(body, key)) {
             ;(evaluation as Record<string, unknown>)[key] = body[key]
           }
+        }
+        if (siteIdUpdate !== undefined) {
+          evaluation.site_id = siteIdUpdate
         }
         evaluation.updated_at = new Date().toISOString()
         return ok(config, clone(evaluation))
@@ -1300,15 +1894,86 @@ export async function guestAdapter(config: InternalAxiosRequestConfig): Promise<
     if (handled) return handled
   }
 
-  // Document control (S4)
+  // Document control (S4) + acknowledgments (Phase 3 S2)
   if (segments[0] === 'documents') {
     const handled = handleDocuments(config, method, segments, body)
     if (handled) return handled
+  }
+  if (segments[0] === 'document-acknowledgments') {
+    const handled = handleDocumentAcknowledgments(config, method, segments)
+    if (handled) return handled
+  }
+
+  // Training & competence (Phase 3 S1)
+  if (segments[0] === 'training') {
+    const handled = handleTraining(config, method, segments, body)
+    if (handled) return handled
+  }
+
+  // Improvement assistant (Phase 3 S3)
+  if (segments[0] === 'assistant') {
+    if (method === 'post' && segments.length === 2 && segments[1] === 'action-plan-draft') {
+      const rawEvaluationId = hasOwn(body, 'evaluation_id') ? body.evaluation_id : undefined
+      if (rawEvaluationId !== undefined && rawEvaluationId !== null && typeof rawEvaluationId !== 'string') {
+        return fail(config, 422, 'evaluation_id must be a string')
+      }
+      const evaluation = resolveAssistantEvaluation(rawEvaluationId as string | null | undefined)
+      if (!evaluation) return fail(config, 404, 'Evaluation not found')
+      let aspectOverride: string | undefined
+      if (hasOwn(body, 'aspect') && body.aspect !== undefined && body.aspect !== null) {
+        if (typeof body.aspect !== 'string') return fail(config, 422, 'Aspect not found')
+        const trimmed = body.aspect.trim()
+        const options = assistantAspectOptions(evaluation)
+        if (!options.some((option) => option.aspect === trimmed)) {
+          return fail(config, 422, `Aspect not found: ${body.aspect}`)
+        }
+        aspectOverride = trimmed
+      }
+      return ok(config, buildAssistantActionPlanDraft(evaluation, aspectOverride))
+    }
+    if (method === 'post' && segments.length === 2 && segments[1] === 'summary') {
+      const rawEvaluationId = hasOwn(body, 'evaluation_id') ? body.evaluation_id : undefined
+      if (rawEvaluationId !== undefined && rawEvaluationId !== null && typeof rawEvaluationId !== 'string') {
+        return fail(config, 422, 'evaluation_id must be a string')
+      }
+      const evaluation = resolveAssistantEvaluation(rawEvaluationId as string | null | undefined)
+      if (!evaluation) return fail(config, 404, 'Evaluation not found')
+      return ok(config, buildAssistantSummary(evaluation))
+    }
+    if (method === 'post' && segments.length === 2 && segments[1] === 'root-cause') {
+      if (!hasOwn(body, 'title') || body.title === null) {
+        return fail(config, 422, 'El título es obligatorio')
+      }
+      if (typeof body.title !== 'string' || !body.title.trim()) {
+        return fail(config, 422, 'El título es obligatorio')
+      }
+      if (hasOwn(body, 'description') && body.description !== null && typeof body.description !== 'string') {
+        return fail(config, 422, 'description must be a string')
+      }
+      return ok(config, buildAssistantRootCause(body.title))
+    }
   }
 
   // Suppliers (S5)
   if (segments[0] === 'suppliers') {
     const handled = handleSuppliers(config, method, segments, body)
+    if (handled) return handled
+  }
+
+  // Sites / units (Roadmap Phase 3B S1)
+  if (segments[0] === 'sites') {
+    const handled = handleSites(config, method, segments, body)
+    if (handled) return handled
+  }
+
+  // Public self-assessment links (Roadmap Phase 3B S3)
+  if (segments[0] === 'links') {
+    const handled = handleLinks(config, method, segments, body)
+    if (handled) return handled
+  }
+
+  if (segments[0] === 'public') {
+    const handled = handlePublicLinks(config, method, segments, body)
     if (handled) return handled
   }
 

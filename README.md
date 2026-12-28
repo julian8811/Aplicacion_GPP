@@ -2,7 +2,7 @@
 
 Aplicación web para evaluar, visualizar y dar seguimiento a la **Gestión Por Procesos (GPP)** del Colegio Mayor de Antioquia. Incluye evaluación por matrices administrativas y operativas, resultados con gráficos, planes de acción, benchmarking, plantillas, programación de recordatorios y exportación a PDF/Excel.
 
-Además incorpora los módulos de las **Fases 1 y 2** del roadmap: madurez N1–N5, mapa de procesos, planes de acción 5W2H con vistas Tabla/Kanban/Gantt, dashboard analítico, cumplimiento ISO 9001 referencial, riesgos y oportunidades, no conformidades/CAPA, auditorías internas con hallazgos, control documental con versiones y evaluación de proveedores. Todo está disponible también en modo invitado con datos de ejemplo.
+Además incorpora los módulos de las **Fases 1 y 2** del roadmap: madurez N1–N5, mapa de procesos, planes de acción 5W2H con vistas Tabla/Kanban/Gantt, dashboard analítico, cumplimiento ISO 9001 referencial, riesgos y oportunidades, no conformidades/CAPA, auditorías internas con hallazgos, control documental con versiones y evaluación de proveedores. La **Fase 3A** suma formación/competencias, acuses de lectura documental y un asistente de mejora determinista (resumen, borrador de plan de acción y análisis de causa raíz). La **Fase 3B** agrega sedes/unidades y autoevaluación pública mediante enlaces con token y formulario anónimo. Todo está disponible también en modo invitado con datos de ejemplo.
 
 ## Stack
 
@@ -34,10 +34,15 @@ docker-compose.yml  Backend (8000) + frontend (8080)
 | `/risks` | Riesgos y oportunidades con matriz 5×5 y riesgo residual | `/api/risks` |
 | `/nonconformities` | No conformidades/CAPA, 5 Porqués o Ishikawa y cierre | `/api/nonconformities` |
 | `/audits` | Auditorías internas, hallazgos y conversión a no conformidad | `/api/audits`, `/api/audit-findings` |
-| `/documents` | Control documental con versiones, aprobación y obsolescencia | `/api/documents` |
+| `/documents` | Control documental con versiones, aprobación, obsolescencia y acuses de lectura | `/api/documents`, `/api/document-acknowledgments` |
 | `/suppliers` | Evaluación y ranking de proveedores | `/api/suppliers` |
+| `/training` | Formación y competencias: cursos, participantes, horas y calificación | `/api/training` |
+| `/assistant` | Asistente de mejora determinista (resumen, plan propuesto, causa raíz) | `/api/assistant` |
+| `/sites` | Sedes y unidades organizativas | `/api/sites` |
+| `/links` | Enlaces de autoevaluación pública (token, expiración, envíos) | `/api/links` |
+| `/self-assessment/:token` | Formulario público anónimo de autoevaluación (7 aspectos) | `/api/public/links/{token}` |
 
-El dashboard muestra tendencia, radar de aspectos y un resumen del sistema de gestión. El modo invitado (`?mode=guest`) replica validaciones, reglas de negocio y datos de ejemplo sin requerir Supabase.
+El dashboard muestra tendencia, radar de aspectos y un resumen del sistema de gestión. Las evaluaciones pueden asociarse opcionalmente a una sede y las enviadas desde enlaces públicos quedan registradas en el historial con su respondiente. El modo invitado (`?mode=guest`) replica validaciones, reglas de negocio y datos de ejemplo sin requerir Supabase. Las sugerencias del asistente son orientativas (`source: reglas`) y requieren revisión humana antes de convertirlas en planes o no conformidades.
 
 ## Migraciones de Supabase
 
@@ -45,8 +50,10 @@ Las migraciones están en `supabase/migrations/` y deben aplicarse en orden. Par
 
 - `009_roadmap_phase1.sql`: tabla `processes` (con RLS) y campos 5W2H/progreso/evidencia/fecha de inicio en `action_plans`.
 - `010_roadmap_phase2.sql`: tablas `risks`, `nonconformities`, `audits`, `audit_findings`, `documents` y `suppliers` (con RLS por propietario, índices y restricciones).
+- `011_roadmap_phase3.sql`: tablas `training_records` y `document_acknowledgments` (con RLS por propietario).
+- `012_roadmap_phase3b.sql`: tablas `sites` y `public_links` (con RLS), y columnas `site_id`, `public_link_id` y `respondent_name` en `evaluations`.
 
-Ambas migraciones son idempotentes y seguras de re-ejecutar. Aplicarlas con la CLI de Supabase (`supabase db push`) o ejecutando el SQL en el editor del proyecto. El esquema base para instalaciones nuevas está en `backend/supabase_schema.sql`.
+Todas las migraciones de roadmap son idempotentes y seguras de re-ejecutar. Los envíos del formulario público se insertan desde el backend usando el cliente de servidor, por lo que en producción se requiere `SUPABASE_SERVICE_KEY`. Aplicarlas con la CLI de Supabase (`supabase db push`) o ejecutando el SQL en el editor del proyecto. El esquema base para instalaciones nuevas está en `backend/supabase_schema.sql`.
 
 ## Inicio rápido (desarrollo local)
 

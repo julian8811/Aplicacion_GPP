@@ -29,9 +29,16 @@ const NonconformitiesPage = lazy(() => import('@/pages/NonconformitiesPage').the
 const AuditsPage = lazy(() => import('@/pages/AuditsPage').then(m => ({ default: m.AuditsPage })))
 const DocumentsPage = lazy(() => import('@/pages/DocumentsPage').then(m => ({ default: m.DocumentsPage })))
 const SuppliersPage = lazy(() => import('@/pages/SuppliersPage').then(m => ({ default: m.SuppliersPage })))
+const TrainingPage = lazy(() => import('@/pages/TrainingPage').then(m => ({ default: m.TrainingPage })))
+const AssistantPage = lazy(() => import('@/pages/AssistantPage').then(m => ({ default: m.AssistantPage })))
 const ExportPage = lazy(() => import('@/pages/admin/ExportPage').then(m => ({ default: m.ExportPage })))
 const LoginPage = lazy(() => import('@/pages/auth/LoginPage').then(m => ({ default: m.LoginPage })))
 const SignupPage = lazy(() => import('@/pages/auth/SignupPage').then(m => ({ default: m.SignupPage })))
+const SitesPage = lazy(() => import('@/pages/SitesPage').then(m => ({ default: m.SitesPage })))
+const LinksPage = lazy(() => import('@/pages/LinksPage').then(m => ({ default: m.LinksPage })))
+const PublicSelfAssessmentPage = lazy(() =>
+  import('@/pages/PublicSelfAssessmentPage').then(m => ({ default: m.PublicSelfAssessmentPage }))
+)
 
 export default function App() {
   return (
@@ -43,6 +50,7 @@ export default function App() {
             {/* Public auth routes */}
             <Route path="/login" element={<LoginPage />} />
             <Route path="/signup" element={<SignupPage />} />
+            <Route path="/self-assessment/:token" element={<PublicSelfAssessmentPage />} />
 
             {/* Protected routes wrapped in AppShell */}
             <Route element={<ProtectedRoute><AppShell /></ProtectedRoute>}>
@@ -62,6 +70,8 @@ export default function App() {
               <Route path="audits" element={<AuditsPage />} />
               <Route path="documents" element={<DocumentsPage />} />
               <Route path="suppliers" element={<SuppliersPage />} />
+              <Route path="training" element={<TrainingPage />} />
+              <Route path="assistant" element={<AssistantPage />} />
               <Route path="compliance" element={<CompliancePage />} />
               <Route path="recommendations" element={<RecommendationsPage />} />
               <Route path="history" element={<HistoryPage />} />
@@ -69,6 +79,8 @@ export default function App() {
               <Route path="templates" element={<TemplatesPage />} />
               <Route path="schedules" element={<SchedulesPage />} />
               <Route path="compare" element={<ComparisonPage />} />
+              <Route path="sites" element={<SitesPage />} />
+              <Route path="links" element={<LinksPage />} />
               <Route path="settings" element={<SettingsPage />} />
               <Route path="admin/export" element={<ExportPage />} />
             </Route>

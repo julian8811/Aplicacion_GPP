@@ -3,13 +3,14 @@ from datetime import datetime, timezone
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.api._ownership import ensure_owned
 from app.core.dependencies import get_current_user
 from app.core.supabase import get_db
 
 router = APIRouter(prefix="/documents", tags=["documents"])
+ack_router = APIRouter(tags=["documents"])
 
 DocType = Literal["procedimiento", "politica", "formato", "registro", "instructivo"]
 DocStatus = Literal["borrador", "en_revision", "vigente", "obsoleto"]
@@ -19,6 +20,32 @@ _VERSION_PATTERN = re.compile(r"^(\d+)\.(\d+)$")
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def _acknowledgment_count(supabase, owner_id: str, document_id: str) -> int:
+    response = (
+        supabase.table("document_acknowledgments")
+        .select("document_id")
+        .eq("document_id", document_id)
+        .eq("owner_id", owner_id)
+        .execute()
+    )
+    return len(response.data or [])
+
+
+def _acknowledgment_counts(supabase, owner_id: str) -> dict:
+    response = (
+        supabase.table("document_acknowledgments")
+        .select("document_id")
+        .eq("owner_id", owner_id)
+        .execute()
+    )
+    counts = {}
+    for row in response.data or []:
+        doc_id = row.get("document_id")
+        if doc_id:
+            counts[doc_id] = counts.get(doc_id, 0) + 1
+    return counts
 
 
 def _next_version(version: Optional[str]) -> str:
@@ -59,6 +86,19 @@ class DocumentCreate(BaseModel):
     review_date: Optional[str] = None
 
 
+class AcknowledgmentCreate(BaseModel):
+    reader_name: str = Field(..., min_length=1)
+    reader_email: Optional[str] = None
+    notes: Optional[str] = None
+
+    @field_validator("reader_name")
+    @classmethod
+    def reject_blank_reader_name(cls, value):
+        if not value or not value.strip():
+            raise ValueError("reader_name cannot be blank")
+        return value
+
+
 class DocumentUpdate(BaseModel):
     code: Optional[str] = Field(default=None, min_length=1)
     title: Optional[str] = Field(default=None, min_length=1)
@@ -93,7 +133,11 @@ async def list_documents(user: dict = Depends(get_current_user)):
         .order("created_at", desc=True)
         .execute()
     )
-    return response.data
+    counts = _acknowledgment_counts(supabase, user["id"])
+    return [
+        {**row, "acknowledgments_count": counts.get(row.get("id"), 0)}
+        for row in response.data
+    ]
 
 
 @router.post("")
@@ -114,6 +158,8 @@ async def create_document(data: DocumentCreate, user: dict = Depends(get_current
 
     if new_row and payload["status"] == "vigente":
         _obsolete_siblings(supabase, user["id"], new_row.get("code"), new_row.get("id"))
+    if new_row:
+        new_row = {**new_row, "acknowledgments_count": 0}
     return new_row
 
 
@@ -153,7 +199,67 @@ async def create_new_version(document_id: str, user: dict = Depends(get_current_
     supabase.table("documents").update({"status": "obsoleto"}).eq(
         "id", document_id
     ).eq("owner_id", user["id"]).execute()
+    if new_row:
+        new_row = {**new_row, "acknowledgments_count": 0}
     return new_row
+
+
+@router.get("/{document_id}/acknowledgments")
+async def list_acknowledgments(
+    document_id: str, user: dict = Depends(get_current_user)
+):
+    """List owned acknowledgments for an owned document."""
+    supabase = get_db()
+    ensure_owned(supabase, "documents", document_id, user["id"], "Document not found")
+    response = (
+        supabase.table("document_acknowledgments")
+        .select("*")
+        .eq("document_id", document_id)
+        .eq("owner_id", user["id"])
+        .order("acknowledged_at", desc=True)
+        .execute()
+    )
+    return response.data
+
+
+@router.post("/{document_id}/acknowledgments")
+async def create_acknowledgment(
+    document_id: str,
+    data: AcknowledgmentCreate,
+    user: dict = Depends(get_current_user),
+):
+    """Register an acknowledgment for an owned document."""
+    supabase = get_db()
+    ensure_owned(supabase, "documents", document_id, user["id"], "Document not found")
+    payload = {
+        "owner_id": user["id"],
+        "document_id": document_id,
+        "reader_name": data.reader_name,
+        "reader_email": data.reader_email,
+        "notes": data.notes,
+        "acknowledged_at": _now_iso(),
+    }
+    response = supabase.table("document_acknowledgments").insert(payload).execute()
+    return response.data[0] if response.data else None
+
+
+@ack_router.delete("/document-acknowledgments/{ack_id}")
+async def delete_acknowledgment(ack_id: str, user: dict = Depends(get_current_user)):
+    """Delete an owned document acknowledgment."""
+    supabase = get_db()
+    response = (
+        supabase.table("document_acknowledgments")
+        .select("id")
+        .eq("id", ack_id)
+        .eq("owner_id", user["id"])
+        .execute()
+    )
+    if not response.data:
+        raise HTTPException(status_code=404, detail="Acknowledgment not found")
+    supabase.table("document_acknowledgments").delete().eq("id", ack_id).eq(
+        "owner_id", user["id"]
+    ).execute()
+    return {"message": "Deleted successfully"}
 
 
 @router.get("/{document_id}")
@@ -169,7 +275,13 @@ async def get_document(document_id: str, user: dict = Depends(get_current_user))
     )
     if not response.data:
         raise HTTPException(status_code=404, detail="Document not found")
-    return response.data[0]
+    row = response.data[0]
+    return {
+        **row,
+        "acknowledgments_count": _acknowledgment_count(
+            supabase, user["id"], document_id
+        ),
+    }
 
 
 @router.put("/{document_id}")
@@ -191,7 +303,12 @@ async def update_document(
 
     update_data = data.model_dump(exclude_unset=True)
     if not update_data:
-        return existing_row
+        return {
+            **existing_row,
+            "acknowledgments_count": _acknowledgment_count(
+                supabase, user["id"], document_id
+            ),
+        }
 
     if update_data.get("process_id"):
         ensure_owned(
@@ -224,12 +341,19 @@ async def update_document(
         _obsolete_siblings(
             supabase, user["id"], updated_row.get("code"), updated_row.get("id")
         )
+    if updated_row:
+        return {
+            **updated_row,
+            "acknowledgments_count": _acknowledgment_count(
+                supabase, user["id"], document_id
+            ),
+        }
     return updated_row
 
 
 @router.delete("/{document_id}")
 async def delete_document(document_id: str, user: dict = Depends(get_current_user)):
-    """Delete an owned document."""
+    """Delete an owned document after deleting its owned acknowledgments."""
     supabase = get_db()
     response = (
         supabase.table("documents")
@@ -240,6 +364,9 @@ async def delete_document(document_id: str, user: dict = Depends(get_current_use
     )
     if not response.data:
         raise HTTPException(status_code=404, detail="Document not found")
+    supabase.table("document_acknowledgments").delete().eq(
+        "document_id", document_id
+    ).eq("owner_id", user["id"]).execute()
     supabase.table("documents").delete().eq("id", document_id).eq(
         "owner_id", user["id"]
     ).execute()

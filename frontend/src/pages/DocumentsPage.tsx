@@ -8,6 +8,9 @@ import {
   useUpdateDocument,
   useDeleteDocument,
   useNewDocumentVersion,
+  useDocumentAcknowledgments,
+  useCreateDocumentAcknowledgment,
+  useDeleteDocumentAcknowledgment,
 } from '@/hooks/useDocuments'
 import { useProcesses } from '@/hooks/useProcesses'
 import {
@@ -22,6 +25,8 @@ import {
   CalendarDays,
   Network,
   User,
+  Users,
+  Mail,
   ExternalLink,
 } from 'lucide-react'
 import { cn, formatDate, formatShortDate } from '@/lib/utils'
@@ -136,6 +141,164 @@ function DeleteConfirmation({
   )
 }
 
+function AcknowledgmentsModal({
+  document,
+  onClose,
+}: {
+  document: DocumentRecord
+  onClose: () => void
+}) {
+  const { data: acknowledgments, isLoading, isError } = useDocumentAcknowledgments(document.id)
+  const createAcknowledgment = useCreateDocumentAcknowledgment()
+  const deleteAcknowledgment = useDeleteDocumentAcknowledgment()
+  const [readerName, setReaderName] = useState('')
+  const [readerEmail, setReaderEmail] = useState('')
+  const [notes, setNotes] = useState('')
+
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault()
+    if (!readerName.trim()) {
+      toast.error('El nombre del lector es obligatorio')
+      return
+    }
+    try {
+      await createAcknowledgment.mutateAsync({
+        documentId: document.id,
+        reader_name: readerName.trim(),
+        reader_email: readerEmail.trim() || null,
+        notes: notes.trim() || null,
+      })
+      setReaderName('')
+      setReaderEmail('')
+      setNotes('')
+    } catch {
+      toast.error('No se pudo registrar el acuse')
+    }
+  }
+
+  const list = acknowledgments || []
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-colmayor-navy-950/50 p-4 backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Acuses de lectura"
+    >
+      <div className="my-auto w-full max-w-2xl overflow-hidden rounded-lg border border-colmayor-navy/[0.07] bg-white shadow-lift">
+        <div className="flex items-start justify-between gap-3 border-b border-border/70 px-6 py-4">
+          <div className="min-w-0">
+            <CardTitle>Acuses de lectura</CardTitle>
+            <p className="mt-1 break-words text-sm text-muted-foreground">
+              {document.code} · {document.title}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+            aria-label="Cerrar acuses"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+        <div className="max-h-[calc(100dvh-10rem)] space-y-5 overflow-y-auto px-6 py-5">
+          {isLoading ? (
+            <p className="text-sm text-muted-foreground">Cargando acuses...</p>
+          ) : isError ? (
+            <p className="text-sm text-error">No se pudieron cargar los acuses de lectura.</p>
+          ) : list.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-border bg-secondary/40 px-4 py-6 text-center">
+              <p className="text-sm text-muted-foreground">Sin acuses registrados</p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {list.map((ack) => (
+                <div
+                  key={ack.id}
+                  className="flex flex-col gap-2 rounded-xl border border-colmayor-navy/[0.06] bg-[#F8FAF9] px-4 py-3 sm:flex-row sm:items-start sm:justify-between"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="break-words text-sm font-semibold text-foreground">{ack.reader_name}</p>
+                    <p className="mt-1 flex items-start gap-1.5 break-all text-sm text-muted-foreground">
+                      <Mail className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>{ack.reader_email || 'Sin correo'}</span>
+                    </p>
+                    <p className="mt-1 flex items-start gap-1.5 text-sm text-muted-foreground">
+                      <CalendarDays className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>{formatDate(ack.acknowledged_at)}</span>
+                    </p>
+                    {ack.notes && (
+                      <p className="mt-2 break-words text-sm leading-relaxed text-foreground/85">{ack.notes}</p>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => deleteAcknowledgment.mutate({ documentId: document.id, id: ack.id })}
+                    disabled={deleteAcknowledgment.isPending}
+                    className="inline-flex h-11 w-11 shrink-0 items-center justify-center self-end rounded-md text-error transition-colors hover:bg-error/10 disabled:opacity-50 sm:self-start"
+                    title="Eliminar acuse"
+                    aria-label={`Eliminar acuse de ${ack.reader_name}`}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-4 rounded-xl border border-colmayor-navy/[0.06] bg-white p-4">
+            <h4 className="text-sm font-semibold text-foreground">Registrar acuse</h4>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="ack-reader-name" className="mb-1 block text-sm font-medium">
+                  Nombre del lector *
+                </label>
+                <Input
+                  id="ack-reader-name"
+                  value={readerName}
+                  onChange={(event) => setReaderName(event.target.value)}
+                  placeholder="Ej: María Fernanda Gómez"
+                  required
+                />
+              </div>
+              <div>
+                <label htmlFor="ack-reader-email" className="mb-1 block text-sm font-medium">
+                  Correo electrónico
+                </label>
+                <Input
+                  id="ack-reader-email"
+                  type="email"
+                  value={readerEmail}
+                  onChange={(event) => setReaderEmail(event.target.value)}
+                  placeholder="nombre@correo.com"
+                />
+              </div>
+            </div>
+            <div>
+              <label htmlFor="ack-notes" className="mb-1 block text-sm font-medium">
+                Notas
+              </label>
+              <textarea
+                id="ack-notes"
+                value={notes}
+                onChange={(event) => setNotes(event.target.value)}
+                placeholder="Observaciones sobre la lectura del documento..."
+                className={TEXTAREA_CLASS}
+              />
+            </div>
+            <div className="flex justify-end">
+              <Button type="submit" size="sm" disabled={createAcknowledgment.isPending}>
+                {createAcknowledgment.isPending ? 'Registrando...' : 'Registrar acuse'}
+              </Button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export function DocumentsPage() {
   const { data: documents, isLoading } = useDocuments()
   const { data: processes } = useProcesses()
@@ -150,6 +313,7 @@ export function DocumentsPage() {
   const [editing, setEditing] = useState<DocumentRecord | null>(null)
   const [form, setForm] = useState<DocumentFormState>(DEFAULT_FORM)
   const [deleteTarget, setDeleteTarget] = useState<DocumentRecord | null>(null)
+  const [ackDocument, setAckDocument] = useState<DocumentRecord | null>(null)
 
   const allDocs = documents || []
   const processList: ProcessRecord[] = processes || []
@@ -410,6 +574,10 @@ export function DocumentsPage() {
                           </a>
                         </p>
                       )}
+                      <p className="flex items-start gap-1.5">
+                        <Users className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span>Acuses: {doc.acknowledgments_count ?? 0}</span>
+                      </p>
                     </div>
                   </div>
 
@@ -433,6 +601,10 @@ export function DocumentsPage() {
                     >
                       <FilePlus2 className="mr-1 h-4 w-4" />
                       Nueva versión
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => setAckDocument(doc)}>
+                      <Users className="mr-1 h-4 w-4" />
+                      Ver acuses
                     </Button>
                     <div className="flex items-center gap-2">
                       <Button size="sm" variant="outline" onClick={() => openEdit(doc)} className="flex-1">
@@ -675,6 +847,10 @@ export function DocumentsPage() {
           onConfirm={confirmDelete}
           onCancel={() => setDeleteTarget(null)}
         />
+      )}
+
+      {ackDocument && (
+        <AcknowledgmentsModal document={ackDocument} onClose={() => setAckDocument(null)} />
       )}
     </div>
   )

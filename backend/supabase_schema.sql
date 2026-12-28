@@ -24,6 +24,36 @@ CREATE TABLE IF NOT EXISTS profiles (
     updated_at TIMESTAMPTZ DEFAULT now()
 );
 
+-- SITES (multi-site / unit catalog)
+CREATE TABLE IF NOT EXISTS sites (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    owner_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    code TEXT,
+    address TEXT,
+    responsible TEXT,
+    status TEXT DEFAULT 'activa' CHECK (status IN ('activa', 'inactiva')),
+    created_at TIMESTAMPTZ DEFAULT now(),
+    updated_at TIMESTAMPTZ DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS sites_owner_id_idx ON sites (owner_id);
+
+-- PUBLIC_LINKS (public self-assessment links)
+CREATE TABLE IF NOT EXISTS public_links (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    owner_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+    token TEXT NOT NULL UNIQUE,
+    label TEXT NOT NULL,
+    site_id UUID REFERENCES sites(id) ON DELETE SET NULL,
+    status TEXT DEFAULT 'activa' CHECK (status IN ('activa', 'revocada')),
+    expires_at DATE,
+    created_at TIMESTAMPTZ DEFAULT now(),
+    updated_at TIMESTAMPTZ DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS public_links_owner_id_idx ON public_links (owner_id);
+
 -- EVALUATIONS (PA/PO evaluations)
 CREATE TABLE IF NOT EXISTS evaluations (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -37,8 +67,13 @@ CREATE TABLE IF NOT EXISTS evaluations (
     evaluaciones_po JSONB DEFAULT '{}',
     pa_breakdown JSONB DEFAULT '{}',
     po_breakdown JSONB DEFAULT '{}',
+    site_id UUID,
+    public_link_id UUID,
+    respondent_name TEXT,
     created_at TIMESTAMPTZ DEFAULT now(),
-    updated_at TIMESTAMPTZ DEFAULT now()
+    updated_at TIMESTAMPTZ DEFAULT now(),
+    CONSTRAINT evaluations_site_id_fkey FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE SET NULL,
+    CONSTRAINT evaluations_public_link_id_fkey FOREIGN KEY (public_link_id) REFERENCES public_links(id) ON DELETE SET NULL
 );
 
 -- PROCESSES (process map / process record)
@@ -258,6 +293,43 @@ CREATE TABLE IF NOT EXISTS suppliers (
 
 CREATE INDEX IF NOT EXISTS suppliers_owner_id_idx ON suppliers (owner_id);
 
+-- DOCUMENT_ACKNOWLEDGMENTS (reading acknowledgments)
+CREATE TABLE IF NOT EXISTS document_acknowledgments (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    owner_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+    document_id UUID NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+    reader_name TEXT NOT NULL,
+    reader_email TEXT,
+    notes TEXT,
+    acknowledged_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS document_acknowledgments_owner_id_idx ON document_acknowledgments (owner_id);
+CREATE INDEX IF NOT EXISTS document_acknowledgments_document_id_idx ON document_acknowledgments (document_id);
+
+-- TRAINING_RECORDS (training & competence tracking)
+CREATE TABLE IF NOT EXISTS training_records (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    owner_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+    course_name TEXT NOT NULL,
+    participant_name TEXT NOT NULL,
+    role TEXT,
+    category TEXT,
+    modality TEXT DEFAULT 'presencial' CHECK (modality IN ('presencial', 'virtual', 'mixta')),
+    provider TEXT,
+    planned_date DATE,
+    completion_date DATE,
+    hours INTEGER NOT NULL DEFAULT 0 CHECK (hours >= 0),
+    status TEXT DEFAULT 'planificado' CHECK (status IN ('planificado', 'en_curso', 'completado', 'cancelado')),
+    score INTEGER CHECK (score >= 0 AND score <= 100),
+    certificate_url TEXT,
+    observations TEXT,
+    created_at TIMESTAMPTZ DEFAULT now(),
+    updated_at TIMESTAMPTZ DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS training_records_owner_id_idx ON training_records (owner_id);
+
 -- ----------------------------------------------------------------------------
 -- Auth trigger: create a profile for each new auth user
 -- ----------------------------------------------------------------------------
@@ -296,6 +368,8 @@ CREATE TRIGGER on_auth_user_created
 -- Row Level Security: authenticated users access only their own rows
 -- ----------------------------------------------------------------------------
 ALTER TABLE profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE sites ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public_links ENABLE ROW LEVEL SECURITY;
 ALTER TABLE evaluations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE processes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE action_plans ENABLE ROW LEVEL SECURITY;
@@ -308,6 +382,8 @@ ALTER TABLE audit_findings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE risks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE documents ENABLE ROW LEVEL SECURITY;
 ALTER TABLE suppliers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE document_acknowledgments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE training_records ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "profiles_select_own" ON profiles;
 CREATE POLICY "profiles_select_own" ON profiles
@@ -326,6 +402,42 @@ DROP POLICY IF EXISTS "profiles_delete_own" ON profiles;
 CREATE POLICY "profiles_delete_own" ON profiles
     FOR DELETE TO authenticated
     USING (id = (SELECT auth.uid()));
+
+DROP POLICY IF EXISTS "sites_select_own" ON sites;
+CREATE POLICY "sites_select_own" ON sites
+    FOR SELECT TO authenticated
+    USING (owner_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS "sites_insert_own" ON sites;
+CREATE POLICY "sites_insert_own" ON sites
+    FOR INSERT TO authenticated
+    WITH CHECK (owner_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS "sites_update_own" ON sites;
+CREATE POLICY "sites_update_own" ON sites
+    FOR UPDATE TO authenticated
+    USING (owner_id = (SELECT auth.uid()))
+    WITH CHECK (owner_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS "sites_delete_own" ON sites;
+CREATE POLICY "sites_delete_own" ON sites
+    FOR DELETE TO authenticated
+    USING (owner_id = (SELECT auth.uid()));
+
+DROP POLICY IF EXISTS "public_links_select_own" ON public_links;
+CREATE POLICY "public_links_select_own" ON public_links
+    FOR SELECT TO authenticated
+    USING (owner_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS "public_links_insert_own" ON public_links;
+CREATE POLICY "public_links_insert_own" ON public_links
+    FOR INSERT TO authenticated
+    WITH CHECK (owner_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS "public_links_update_own" ON public_links;
+CREATE POLICY "public_links_update_own" ON public_links
+    FOR UPDATE TO authenticated
+    USING (owner_id = (SELECT auth.uid()))
+    WITH CHECK (owner_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS "public_links_delete_own" ON public_links;
+CREATE POLICY "public_links_delete_own" ON public_links
+    FOR DELETE TO authenticated
+    USING (owner_id = (SELECT auth.uid()));
 
 DROP POLICY IF EXISTS "evaluations_select_own" ON evaluations;
 CREATE POLICY "evaluations_select_own" ON evaluations
@@ -527,6 +639,42 @@ CREATE POLICY "suppliers_update_own" ON suppliers
     WITH CHECK (owner_id = (SELECT auth.uid()));
 DROP POLICY IF EXISTS "suppliers_delete_own" ON suppliers;
 CREATE POLICY "suppliers_delete_own" ON suppliers
+    FOR DELETE TO authenticated
+    USING (owner_id = (SELECT auth.uid()));
+
+DROP POLICY IF EXISTS "document_acknowledgments_select_own" ON document_acknowledgments;
+CREATE POLICY "document_acknowledgments_select_own" ON document_acknowledgments
+    FOR SELECT TO authenticated
+    USING (owner_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS "document_acknowledgments_insert_own" ON document_acknowledgments;
+CREATE POLICY "document_acknowledgments_insert_own" ON document_acknowledgments
+    FOR INSERT TO authenticated
+    WITH CHECK (owner_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS "document_acknowledgments_update_own" ON document_acknowledgments;
+CREATE POLICY "document_acknowledgments_update_own" ON document_acknowledgments
+    FOR UPDATE TO authenticated
+    USING (owner_id = (SELECT auth.uid()))
+    WITH CHECK (owner_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS "document_acknowledgments_delete_own" ON document_acknowledgments;
+CREATE POLICY "document_acknowledgments_delete_own" ON document_acknowledgments
+    FOR DELETE TO authenticated
+    USING (owner_id = (SELECT auth.uid()));
+
+DROP POLICY IF EXISTS "training_records_select_own" ON training_records;
+CREATE POLICY "training_records_select_own" ON training_records
+    FOR SELECT TO authenticated
+    USING (owner_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS "training_records_insert_own" ON training_records;
+CREATE POLICY "training_records_insert_own" ON training_records
+    FOR INSERT TO authenticated
+    WITH CHECK (owner_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS "training_records_update_own" ON training_records;
+CREATE POLICY "training_records_update_own" ON training_records
+    FOR UPDATE TO authenticated
+    USING (owner_id = (SELECT auth.uid()))
+    WITH CHECK (owner_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS "training_records_delete_own" ON training_records;
+CREATE POLICY "training_records_delete_own" ON training_records
     FOR DELETE TO authenticated
     USING (owner_id = (SELECT auth.uid()));
 

@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/Badge'
 import { Input } from '@/components/ui/Input'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import api from '@/lib/api'
+import { useSites } from '@/hooks/useSites'
 import { formatDate, getScoreColor, cn, parseLocalDate } from '@/lib/utils'
 import { Skeleton } from '@/components/shared/Skeleton'
 import { 
@@ -29,6 +30,9 @@ interface Evaluation {
   pa_pct: number
   po_pct: number
   establishment_name?: string
+  site_id?: string | null
+  public_link_id?: string | null
+  respondent_name?: string | null
 }
 
 interface DeleteDialogProps {
@@ -76,6 +80,14 @@ export function HistoryPage() {
       return (response.data as Evaluation[]) || []
     },
   })
+
+  // Fetch sites to resolve site names without blocking the history list
+  const { data: sites } = useSites()
+  const siteNameById = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const site of sites || []) map.set(site.id, site.name)
+    return map
+  }, [sites])
 
   // Filter state
   const [searchQuery, setSearchQuery] = useState('')
@@ -329,11 +341,12 @@ export function HistoryPage() {
           ) : paginatedEvaluations && paginatedEvaluations.length > 0 ? (
             <div className="overflow-x-auto">
               <p className="px-4 pt-4 text-xs text-muted-foreground md:hidden">Desliza horizontalmente para ver todas las columnas.</p>
-              <table className="w-full min-w-[860px]">
+              <table className="w-full min-w-[980px]">
                 <thead>
                   <tr className="border-b bg-secondary/50">
                     <th className="text-left p-4 font-semibold text-foreground">Fecha</th>
                     <th className="text-left p-4 font-semibold text-foreground">Establecimiento</th>
+                    <th className="text-left p-4 font-semibold text-foreground">Sede</th>
                     <th className="text-center p-4 font-semibold text-foreground">Cumplimiento General</th>
                     <th className="text-center p-4 font-semibold text-foreground">PA %</th>
                     <th className="text-center p-4 font-semibold text-foreground">PO %</th>
@@ -347,7 +360,20 @@ export function HistoryPage() {
                         <span className="font-medium">{formatDate(evaluation.fecha)}</span>
                       </td>
                       <td className="p-4 text-muted-foreground">
-                        {evaluation.establishment_name || '-'}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span>{evaluation.establishment_name || '-'}</span>
+                          {evaluation.public_link_id && (
+                            <Badge variant="info">Pública</Badge>
+                          )}
+                        </div>
+                        {evaluation.respondent_name && (
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            Respondiente: {evaluation.respondent_name}
+                          </p>
+                        )}
+                      </td>
+                      <td className="p-4 text-muted-foreground">
+                        {evaluation.site_id ? siteNameById.get(evaluation.site_id) || '-' : '-'}
                       </td>
                       <td className="p-4 text-center">
                         <Badge variant={getBadgeVariant(evaluation.general_pct)}>

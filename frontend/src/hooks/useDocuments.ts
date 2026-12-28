@@ -1,7 +1,12 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import api from '@/lib/api'
 import { toast } from '@/lib/toast'
-import type { DocumentInput, DocumentRecord } from '@/types'
+import type {
+  DocumentAcknowledgment,
+  DocumentAcknowledgmentInput,
+  DocumentInput,
+  DocumentRecord,
+} from '@/types'
 
 export function useDocuments() {
   return useQuery({
@@ -49,6 +54,7 @@ export function useDeleteDocument() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['documents'] })
+      queryClient.invalidateQueries({ queryKey: ['document-acknowledgments'] })
       toast.success('Documento eliminado')
     },
   })
@@ -64,6 +70,49 @@ export function useNewDocumentVersion() {
     onSuccess: (created) => {
       queryClient.invalidateQueries({ queryKey: ['documents'] })
       toast.success(`Nueva versión ${created.version} creada`)
+    },
+  })
+}
+
+export function useDocumentAcknowledgments(documentId?: string | null) {
+  return useQuery({
+    queryKey: ['document-acknowledgments', documentId],
+    queryFn: async () => {
+      const response = await api.get(`/documents/${documentId}/acknowledgments`)
+      return response.data as DocumentAcknowledgment[]
+    },
+    enabled: !!documentId,
+  })
+}
+
+export function useCreateDocumentAcknowledgment() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({
+      documentId,
+      ...data
+    }: { documentId: string } & DocumentAcknowledgmentInput) => {
+      const response = await api.post(`/documents/${documentId}/acknowledgments`, data)
+      return response.data as DocumentAcknowledgment
+    },
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: ['document-acknowledgments', variables.documentId] })
+      queryClient.invalidateQueries({ queryKey: ['documents'] })
+      toast.success('Acuse registrado correctamente')
+    },
+  })
+}
+
+export function useDeleteDocumentAcknowledgment() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id }: { documentId: string; id: string }) => {
+      await api.delete(`/document-acknowledgments/${id}`)
+    },
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: ['document-acknowledgments', variables.documentId] })
+      queryClient.invalidateQueries({ queryKey: ['documents'] })
+      toast.success('Acuse eliminado')
     },
   })
 }

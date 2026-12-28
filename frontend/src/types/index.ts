@@ -538,6 +538,42 @@ export type SupplierInput = Omit<
   'id' | 'owner_id' | 'created_at' | 'updated_at' | 'overall_score' | 'performance_pct'
 >
 
+// Invitations & team roles (Roadmap Phase 3E S1)
+export type InvitationRole = 'admin' | 'editor' | 'viewer'
+export type InvitationStatus = 'pendiente' | 'aceptada' | 'revocada'
+
+export interface Invitation {
+  id: string
+  owner_id?: string
+  email: string
+  role: InvitationRole
+  token: string
+  status: InvitationStatus
+  expires_at?: string | null
+  accepted_at?: string | null
+  created_at?: string
+  is_expired: boolean
+}
+
+export interface InvitationInput {
+  email: string
+  role?: InvitationRole
+  expires_at?: string | null
+}
+
+export interface PublicInvitationInfo {
+  email: string
+  role: InvitationRole
+  status: InvitationStatus
+  expires_at?: string | null
+  valid: boolean
+}
+
+export interface InvitationAcceptResponse {
+  message: string
+  role: InvitationRole
+}
+
 // Personal API tokens (Roadmap Phase 3D S1)
 export interface ApiToken {
   id: string

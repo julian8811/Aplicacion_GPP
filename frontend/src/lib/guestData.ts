@@ -227,6 +227,18 @@ export interface GuestApiToken {
   created_at: string
 }
 
+export interface GuestInvitation {
+  id: string
+  owner_id: string
+  email: string
+  role: 'admin' | 'editor' | 'viewer'
+  token: string
+  status: 'pendiente' | 'aceptada' | 'revocada'
+  expires_at: string | null
+  accepted_at: string | null
+  created_at: string
+}
+
 export interface GuestWebhook {
   id: string
   owner_id: string
@@ -570,6 +582,7 @@ export interface GuestState {
   trainingRecords: GuestTrainingRecord[]
   sites: GuestSite[]
   publicLinks: GuestPublicLink[]
+  invitations: GuestInvitation[]
   apiTokens: GuestApiToken[]
   webhooks: GuestWebhook[]
   webhookDeliveries: GuestWebhookDelivery[]
@@ -1235,6 +1248,42 @@ function createInitialState(): GuestState {
       expires_at: null,
       created_at: isoAgo(5),
       updated_at: isoAgo(5),
+    },
+  ]
+
+  const invitations: GuestInvitation[] = [
+    {
+      id: 'guest-invitation-1',
+      owner_id: GUEST_USER_ID,
+      email: 'guest@local',
+      role: 'editor',
+      token: 'demo-invitation',
+      status: 'pendiente',
+      expires_at: null,
+      accepted_at: null,
+      created_at: isoAgo(1),
+    },
+    {
+      id: 'guest-invitation-2',
+      owner_id: GUEST_USER_ID,
+      email: 'colaborador@ejemplo.co',
+      role: 'viewer',
+      token: 'inv_guest_revoked',
+      status: 'revocada',
+      expires_at: null,
+      accepted_at: null,
+      created_at: isoAgo(6),
+    },
+    {
+      id: 'guest-invitation-3',
+      owner_id: GUEST_USER_ID,
+      email: 'auditor@ejemplo.co',
+      role: 'admin',
+      token: 'inv_guest_expired',
+      status: 'pendiente',
+      expires_at: toLocalDateString(daysOffset(-5)),
+      accepted_at: null,
+      created_at: isoAgo(12),
     },
   ]
 
@@ -2136,6 +2185,7 @@ function createInitialState(): GuestState {
     trainingRecords,
     sites,
     publicLinks,
+    invitations,
     apiTokens,
     webhooks,
     webhookDeliveries,

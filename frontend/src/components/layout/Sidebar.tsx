@@ -26,6 +26,7 @@ import {
   Share2,
   KeyRound,
   Webhook,
+  UserPlus,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -77,6 +78,7 @@ const navGroups: Array<{ label: string; items: NavItem[] }> = [
   {
     label: 'Sistema',
     items: [
+      { to: '/team', icon: UserPlus, label: 'Equipo' },
       { to: '/sites', icon: Building2, label: 'Sedes' },
       { to: '/api-tokens', icon: KeyRound, label: 'Tokens de API' },
       { to: '/webhooks', icon: Webhook, label: 'Webhooks' },
@@ -115,6 +117,7 @@ const iconMap: Record<string, LucideIcon> = {
   Share2,
   KeyRound,
   Webhook,
+  UserPlus,
 }
 
 export function Sidebar({ collapsed, overdueCount = 0, adminLinks = [] }: SidebarProps) {

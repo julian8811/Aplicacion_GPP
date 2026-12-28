@@ -41,6 +41,10 @@ const WebhooksPage = lazy(() => import('@/pages/WebhooksPage').then(m => ({ defa
 const PublicSelfAssessmentPage = lazy(() =>
   import('@/pages/PublicSelfAssessmentPage').then(m => ({ default: m.PublicSelfAssessmentPage }))
 )
+const InvitationsPage = lazy(() => import('@/pages/InvitationsPage').then(m => ({ default: m.InvitationsPage })))
+const AcceptInvitationPage = lazy(() =>
+  import('@/pages/AcceptInvitationPage').then(m => ({ default: m.AcceptInvitationPage }))
+)
 
 export default function App() {
   return (
@@ -53,6 +57,7 @@ export default function App() {
             <Route path="/login" element={<LoginPage />} />
             <Route path="/signup" element={<SignupPage />} />
             <Route path="/self-assessment/:token" element={<PublicSelfAssessmentPage />} />
+            <Route path="/accept-invitation/:token" element={<AcceptInvitationPage />} />
 
             {/* Protected routes wrapped in AppShell */}
             <Route element={<ProtectedRoute><AppShell /></ProtectedRoute>}>
@@ -85,6 +90,7 @@ export default function App() {
               <Route path="links" element={<LinksPage />} />
               <Route path="api-tokens" element={<ApiTokensPage />} />
               <Route path="webhooks" element={<WebhooksPage />} />
+              <Route path="team" element={<InvitationsPage />} />
               <Route path="settings" element={<SettingsPage />} />
               <Route path="admin/export" element={<ExportPage />} />
             </Route>

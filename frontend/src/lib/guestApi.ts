@@ -28,6 +28,7 @@ import {
   type GuestDocument,
   type GuestDocumentAcknowledgment,
   type GuestEvaluation,
+  type GuestInvitation,
   type GuestNonconformity,
   type GuestNotificationPreferences,
   type GuestProcess,
@@ -177,6 +178,9 @@ const TRAINING_MODALITIES = ['presencial', 'virtual', 'mixta']
 const TRAINING_STATUSES = ['planificado', 'en_curso', 'completado', 'cancelado']
 const SITE_STATUSES = ['activa', 'inactiva']
 const LINK_STATUSES = ['activa', 'revocada']
+const INVITATION_ROLES = ['admin', 'editor', 'viewer']
+const INVITATION_EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const WEBHOOK_EVENTS = [
   'evaluation.created',
   'action_plan.created',
@@ -1461,6 +1465,150 @@ function handleLinks(
   return null
 }
 
+function isValidIsoDate(value: string): boolean {
+  if (!ISO_DATE_RE.test(value)) return false
+  const parsed = parseLocalDate(value)
+  if (Number.isNaN(parsed.getTime())) return false
+  return toLocalDateString(parsed) === value
+}
+
+function isInvitationExpired(invitation: GuestInvitation): boolean {
+  return Boolean(invitation.expires_at) && (invitation.expires_at as string) < toLocalDateString()
+}
+
+function withInvitationOutput(invitation: GuestInvitation) {
+  return { ...clone(invitation), is_expired: isInvitationExpired(invitation) }
+}
+
+function generateInvitationToken(): string {
+  let token = `inv_${randomHex(32)}`
+  let attempts = 0
+  while (guestState.invitations.some((item) => item.token === token) && attempts < 5) {
+    token = `inv_${randomHex(32)}`
+    attempts += 1
+  }
+  return token
+}
+
+function invitationPublicInfo(invitation: GuestInvitation) {
+  return {
+    email: invitation.email,
+    role: invitation.role,
+    status: invitation.status,
+    expires_at: invitation.expires_at,
+    valid: invitation.status === 'pendiente' && !isInvitationExpired(invitation),
+  }
+}
+
+function handleInvitations(
+  config: InternalAxiosRequestConfig,
+  method: string,
+  segments: string[],
+  body: Record<string, any>
+): Promise<AxiosResponse> | AxiosResponse | null {
+  if (segments.length === 3 && segments[1] === 'token' && method === 'get') {
+    const invitation = guestState.invitations.find((item) => item.token === segments[2])
+    if (!invitation) return fail(config, 404, 'Invitation not found')
+    return ok(config, invitationPublicInfo(invitation))
+  }
+
+  if (
+    segments.length === 4 &&
+    segments[1] === 'token' &&
+    segments[3] === 'accept' &&
+    method === 'post'
+  ) {
+    const invitation = guestState.invitations.find((item) => item.token === segments[2])
+    if (!invitation) return fail(config, 404, 'Invitation not found')
+    if (invitation.status !== 'pendiente' || isInvitationExpired(invitation)) {
+      return fail(config, 422, 'Invitation is not valid')
+    }
+    const currentEmail = (guestState.profile.email || '').trim().toLowerCase()
+    if (currentEmail !== invitation.email.trim().toLowerCase()) {
+      return fail(config, 403, 'Invitation email does not match current user')
+    }
+    invitation.status = 'aceptada'
+    invitation.accepted_at = new Date().toISOString()
+    guestState.profile.role = invitation.role
+    return ok(config, { message: 'Invitation accepted', role: invitation.role })
+  }
+
+  if (segments.length === 1) {
+    if (method === 'get') {
+      const list = [...guestState.invitations]
+        .filter((item) => item.owner_id === GUEST_USER_ID)
+        .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+      return ok(config, list.map(withInvitationOutput))
+    }
+    if (method === 'post') {
+      if (hasOwn(body, 'email') && body.email === null) {
+        return fail(config, 422, 'email cannot be null')
+      }
+      const rawEmail = typeof body.email === 'string' ? body.email.trim().toLowerCase() : ''
+      if (!rawEmail) return fail(config, 422, 'El correo electrónico es obligatorio')
+      if (!INVITATION_EMAIL_RE.test(rawEmail)) {
+        return fail(config, 422, 'El formato del correo electrónico no es válido')
+      }
+      let role: GuestInvitation['role'] = 'editor'
+      if (hasOwn(body, 'role') && body.role !== undefined) {
+        if (body.role === null || !inEnum(body.role, INVITATION_ROLES)) {
+          return fail(config, 422, 'El rol no es válido')
+        }
+        role = body.role as GuestInvitation['role']
+      }
+      let expiresAt: string | null = null
+      if (
+        hasOwn(body, 'expires_at') &&
+        body.expires_at !== undefined &&
+        body.expires_at !== null &&
+        body.expires_at !== ''
+      ) {
+        if (typeof body.expires_at !== 'string' || !isValidIsoDate(body.expires_at.trim())) {
+          return fail(config, 422, 'La fecha de expiración debe tener el formato YYYY-MM-DD')
+        }
+        const normalizedDate = body.expires_at.trim()
+        if (normalizedDate < toLocalDateString()) {
+          return fail(config, 422, 'La fecha de expiración debe ser hoy o posterior')
+        }
+        expiresAt = normalizedDate
+      }
+      const duplicate = guestState.invitations.some(
+        (item) =>
+          item.owner_id === GUEST_USER_ID &&
+          item.status === 'pendiente' &&
+          item.email.trim().toLowerCase() === rawEmail
+      )
+      if (duplicate) return fail(config, 422, 'Pending invitation already exists')
+      const invitation: GuestInvitation = {
+        id: guestId('invitation'),
+        owner_id: GUEST_USER_ID,
+        email: rawEmail,
+        role,
+        token: generateInvitationToken(),
+        status: 'pendiente',
+        expires_at: expiresAt,
+        accepted_at: null,
+        created_at: new Date().toISOString(),
+      }
+      guestState.invitations.unshift(invitation)
+      return ok(config, withInvitationOutput(invitation))
+    }
+  }
+
+  if (segments.length === 2 && method === 'delete') {
+    const id = segments[1]
+    const invitation = guestState.invitations.find(
+      (item) => item.id === id && item.owner_id === GUEST_USER_ID
+    )
+    if (!invitation) return fail(config, 404, 'Invitation not found')
+    if (invitation.status === 'aceptada') return fail(config, 422, 'Invitation already accepted')
+    invitation.status = 'revocada'
+    return ok(config, withInvitationOutput(invitation))
+  }
+
+  return null
+}
+
 function randomHex(length: number): string {
   if (typeof crypto !== 'undefined' && 'getRandomValues' in crypto) {
     const bytes = new Uint8Array(Math.ceil(length / 2))
@@ -2401,6 +2549,12 @@ export async function guestAdapter(config: InternalAxiosRequestConfig): Promise<
   // Public self-assessment links (Roadmap Phase 3B S3)
   if (segments[0] === 'links') {
     const handled = handleLinks(config, method, segments, body)
+    if (handled) return handled
+  }
+
+  // Invitations (Roadmap Phase 3E S1)
+  if (segments[0] === 'invitations') {
+    const handled = handleInvitations(config, method, segments, body)
     if (handled) return handled
   }
 

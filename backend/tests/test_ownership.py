@@ -25,6 +25,11 @@ import app.api.benchmarks as benchmarks_module
 import app.api.export as export_module
 import app.api.processes as processes_module
 import app.api.standards as standards_module
+import app.api.risks as risks_module
+import app.api.nonconformities as nonconformities_module
+import app.api.audits as audits_module
+import app.api.documents as documents_module
+import app.api.suppliers as suppliers_module
 import app.auth.router as auth_module
 from app.email.resend_client import resend_client as resend_singleton
 
@@ -218,6 +223,11 @@ def fake_db(monkeypatch):
         export_module,
         processes_module,
         standards_module,
+        risks_module,
+        nonconformities_module,
+        audits_module,
+        documents_module,
+        suppliers_module,
     ]
     for module in modules:
         monkeypatch.setattr(module, "get_db", lambda: db, raising=False)

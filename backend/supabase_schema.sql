@@ -126,6 +126,138 @@ CREATE TABLE IF NOT EXISTS industry_benchmarks (
     UNIQUE(sector, category, aspect)
 );
 
+-- AUDITS (internal audits)
+CREATE TABLE IF NOT EXISTS audits (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    owner_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    scope TEXT,
+    criteria TEXT,
+    auditor TEXT,
+    auditee TEXT,
+    planned_date DATE,
+    status TEXT DEFAULT 'planificada' CHECK (status IN ('planificada', 'en_curso', 'completada')),
+    conclusion TEXT,
+    created_at TIMESTAMPTZ DEFAULT now(),
+    updated_at TIMESTAMPTZ DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS audits_owner_id_idx ON audits (owner_id);
+
+-- NONCONFORMITIES (nonconformities & CAPA)
+CREATE TABLE IF NOT EXISTS nonconformities (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    owner_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    description TEXT,
+    source TEXT DEFAULT 'otro' CHECK (source IN ('auditoria', 'queja', 'autoevaluacion', 'indicador', 'proveedor', 'otro')),
+    severity TEXT DEFAULT 'media' CHECK (severity IN ('alta', 'media', 'baja')),
+    status TEXT DEFAULT 'abierta' CHECK (status IN ('abierta', 'en_analisis', 'en_accion', 'cerrada')),
+    process_id UUID REFERENCES processes(id) ON DELETE SET NULL,
+    audit_id UUID REFERENCES audits(id) ON DELETE SET NULL,
+    root_cause_method TEXT CHECK (root_cause_method IN ('5_porques', 'ishikawa', 'otro')),
+    root_cause TEXT,
+    five_whys JSONB DEFAULT '[]'::jsonb,
+    ishikawa_category TEXT CHECK (ishikawa_category IN ('mano_de_obra', 'metodo', 'maquina', 'material', 'medicion', 'medio_ambiente')),
+    corrective_action TEXT,
+    preventive_action TEXT,
+    responsible TEXT,
+    due_date DATE,
+    verification_date DATE,
+    effectiveness_check TEXT,
+    closed_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ DEFAULT now(),
+    updated_at TIMESTAMPTZ DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS nonconformities_owner_id_idx ON nonconformities (owner_id);
+
+-- AUDIT_FINDINGS (findings linked to audits/nonconformities)
+CREATE TABLE IF NOT EXISTS audit_findings (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    owner_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+    audit_id UUID NOT NULL REFERENCES audits(id) ON DELETE CASCADE,
+    aspect TEXT,
+    finding_type TEXT DEFAULT 'observacion' CHECK (finding_type IN ('conformidad', 'no_conformidad', 'observacion', 'oportunidad')),
+    severity TEXT DEFAULT 'media' CHECK (severity IN ('alta', 'media', 'baja')),
+    description TEXT NOT NULL,
+    evidence TEXT,
+    status TEXT DEFAULT 'abierto' CHECK (status IN ('abierto', 'en_tratamiento', 'cerrado')),
+    nonconformity_id UUID REFERENCES nonconformities(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ DEFAULT now(),
+    updated_at TIMESTAMPTZ DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS audit_findings_owner_id_idx ON audit_findings (owner_id);
+CREATE INDEX IF NOT EXISTS audit_findings_audit_id_idx ON audit_findings (audit_id);
+
+-- RISKS (risks & opportunities)
+CREATE TABLE IF NOT EXISTS risks (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    owner_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    description TEXT,
+    type TEXT DEFAULT 'riesgo' CHECK (type IN ('riesgo', 'oportunidad')),
+    category TEXT,
+    process_id UUID REFERENCES processes(id) ON DELETE SET NULL,
+    probability INTEGER NOT NULL DEFAULT 3 CHECK (probability >= 1 AND probability <= 5),
+    impact INTEGER NOT NULL DEFAULT 3 CHECK (impact >= 1 AND impact <= 5),
+    mitigation TEXT,
+    residual_probability INTEGER CHECK (residual_probability >= 1 AND residual_probability <= 5),
+    residual_impact INTEGER CHECK (residual_impact >= 1 AND residual_impact <= 5),
+    responsible TEXT,
+    due_date DATE,
+    status TEXT DEFAULT 'abierto' CHECK (status IN ('abierto', 'en_tratamiento', 'mitigado', 'cerrado')),
+    created_at TIMESTAMPTZ DEFAULT now(),
+    updated_at TIMESTAMPTZ DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS risks_owner_id_idx ON risks (owner_id);
+
+-- DOCUMENTS (document control)
+CREATE TABLE IF NOT EXISTS documents (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    owner_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+    code TEXT NOT NULL,
+    title TEXT NOT NULL,
+    doc_type TEXT DEFAULT 'procedimiento' CHECK (doc_type IN ('procedimiento', 'politica', 'formato', 'registro', 'instructivo')),
+    aspect TEXT,
+    process_id UUID REFERENCES processes(id) ON DELETE SET NULL,
+    version TEXT NOT NULL DEFAULT '1.0',
+    status TEXT DEFAULT 'borrador' CHECK (status IN ('borrador', 'en_revision', 'vigente', 'obsoleto')),
+    description TEXT,
+    content TEXT,
+    file_url TEXT,
+    approved_by TEXT,
+    approved_at TIMESTAMPTZ,
+    review_date DATE,
+    created_at TIMESTAMPTZ DEFAULT now(),
+    updated_at TIMESTAMPTZ DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS documents_owner_id_idx ON documents (owner_id);
+
+-- SUPPLIERS (supplier evaluation)
+CREATE TABLE IF NOT EXISTS suppliers (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    owner_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    category TEXT,
+    contact TEXT,
+    quality_score INTEGER NOT NULL DEFAULT 3 CHECK (quality_score >= 1 AND quality_score <= 5),
+    delivery_score INTEGER NOT NULL DEFAULT 3 CHECK (delivery_score >= 1 AND delivery_score <= 5),
+    price_score INTEGER NOT NULL DEFAULT 3 CHECK (price_score >= 1 AND price_score <= 5),
+    compliance_score INTEGER NOT NULL DEFAULT 3 CHECK (compliance_score >= 1 AND compliance_score <= 5),
+    status TEXT DEFAULT 'en_evaluacion' CHECK (status IN ('homologado', 'en_evaluacion', 'rechazado', 'suspendido')),
+    evaluation_date DATE,
+    next_evaluation_date DATE,
+    observations TEXT,
+    created_at TIMESTAMPTZ DEFAULT now(),
+    updated_at TIMESTAMPTZ DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS suppliers_owner_id_idx ON suppliers (owner_id);
+
 -- ----------------------------------------------------------------------------
 -- Auth trigger: create a profile for each new auth user
 -- ----------------------------------------------------------------------------
@@ -170,6 +302,12 @@ ALTER TABLE action_plans ENABLE ROW LEVEL SECURITY;
 ALTER TABLE evaluation_templates ENABLE ROW LEVEL SECURITY;
 ALTER TABLE evaluation_schedules ENABLE ROW LEVEL SECURITY;
 ALTER TABLE industry_benchmarks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE audits ENABLE ROW LEVEL SECURITY;
+ALTER TABLE nonconformities ENABLE ROW LEVEL SECURITY;
+ALTER TABLE audit_findings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE risks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE documents ENABLE ROW LEVEL SECURITY;
+ALTER TABLE suppliers ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "profiles_select_own" ON profiles;
 CREATE POLICY "profiles_select_own" ON profiles
@@ -283,6 +421,114 @@ DROP POLICY IF EXISTS "benchmarks_select_public" ON industry_benchmarks;
 CREATE POLICY "benchmarks_select_public" ON industry_benchmarks
     FOR SELECT TO anon, authenticated
     USING (true);
+
+DROP POLICY IF EXISTS "audits_select_own" ON audits;
+CREATE POLICY "audits_select_own" ON audits
+    FOR SELECT TO authenticated
+    USING (owner_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS "audits_insert_own" ON audits;
+CREATE POLICY "audits_insert_own" ON audits
+    FOR INSERT TO authenticated
+    WITH CHECK (owner_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS "audits_update_own" ON audits;
+CREATE POLICY "audits_update_own" ON audits
+    FOR UPDATE TO authenticated
+    USING (owner_id = (SELECT auth.uid()))
+    WITH CHECK (owner_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS "audits_delete_own" ON audits;
+CREATE POLICY "audits_delete_own" ON audits
+    FOR DELETE TO authenticated
+    USING (owner_id = (SELECT auth.uid()));
+
+DROP POLICY IF EXISTS "nonconformities_select_own" ON nonconformities;
+CREATE POLICY "nonconformities_select_own" ON nonconformities
+    FOR SELECT TO authenticated
+    USING (owner_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS "nonconformities_insert_own" ON nonconformities;
+CREATE POLICY "nonconformities_insert_own" ON nonconformities
+    FOR INSERT TO authenticated
+    WITH CHECK (owner_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS "nonconformities_update_own" ON nonconformities;
+CREATE POLICY "nonconformities_update_own" ON nonconformities
+    FOR UPDATE TO authenticated
+    USING (owner_id = (SELECT auth.uid()))
+    WITH CHECK (owner_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS "nonconformities_delete_own" ON nonconformities;
+CREATE POLICY "nonconformities_delete_own" ON nonconformities
+    FOR DELETE TO authenticated
+    USING (owner_id = (SELECT auth.uid()));
+
+DROP POLICY IF EXISTS "audit_findings_select_own" ON audit_findings;
+CREATE POLICY "audit_findings_select_own" ON audit_findings
+    FOR SELECT TO authenticated
+    USING (owner_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS "audit_findings_insert_own" ON audit_findings;
+CREATE POLICY "audit_findings_insert_own" ON audit_findings
+    FOR INSERT TO authenticated
+    WITH CHECK (owner_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS "audit_findings_update_own" ON audit_findings;
+CREATE POLICY "audit_findings_update_own" ON audit_findings
+    FOR UPDATE TO authenticated
+    USING (owner_id = (SELECT auth.uid()))
+    WITH CHECK (owner_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS "audit_findings_delete_own" ON audit_findings;
+CREATE POLICY "audit_findings_delete_own" ON audit_findings
+    FOR DELETE TO authenticated
+    USING (owner_id = (SELECT auth.uid()));
+
+DROP POLICY IF EXISTS "risks_select_own" ON risks;
+CREATE POLICY "risks_select_own" ON risks
+    FOR SELECT TO authenticated
+    USING (owner_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS "risks_insert_own" ON risks;
+CREATE POLICY "risks_insert_own" ON risks
+    FOR INSERT TO authenticated
+    WITH CHECK (owner_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS "risks_update_own" ON risks;
+CREATE POLICY "risks_update_own" ON risks
+    FOR UPDATE TO authenticated
+    USING (owner_id = (SELECT auth.uid()))
+    WITH CHECK (owner_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS "risks_delete_own" ON risks;
+CREATE POLICY "risks_delete_own" ON risks
+    FOR DELETE TO authenticated
+    USING (owner_id = (SELECT auth.uid()));
+
+DROP POLICY IF EXISTS "documents_select_own" ON documents;
+CREATE POLICY "documents_select_own" ON documents
+    FOR SELECT TO authenticated
+    USING (owner_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS "documents_insert_own" ON documents;
+CREATE POLICY "documents_insert_own" ON documents
+    FOR INSERT TO authenticated
+    WITH CHECK (owner_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS "documents_update_own" ON documents;
+CREATE POLICY "documents_update_own" ON documents
+    FOR UPDATE TO authenticated
+    USING (owner_id = (SELECT auth.uid()))
+    WITH CHECK (owner_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS "documents_delete_own" ON documents;
+CREATE POLICY "documents_delete_own" ON documents
+    FOR DELETE TO authenticated
+    USING (owner_id = (SELECT auth.uid()));
+
+DROP POLICY IF EXISTS "suppliers_select_own" ON suppliers;
+CREATE POLICY "suppliers_select_own" ON suppliers
+    FOR SELECT TO authenticated
+    USING (owner_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS "suppliers_insert_own" ON suppliers;
+CREATE POLICY "suppliers_insert_own" ON suppliers
+    FOR INSERT TO authenticated
+    WITH CHECK (owner_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS "suppliers_update_own" ON suppliers;
+CREATE POLICY "suppliers_update_own" ON suppliers
+    FOR UPDATE TO authenticated
+    USING (owner_id = (SELECT auth.uid()))
+    WITH CHECK (owner_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS "suppliers_delete_own" ON suppliers;
+CREATE POLICY "suppliers_delete_own" ON suppliers
+    FOR DELETE TO authenticated
+    USING (owner_id = (SELECT auth.uid()));
 
 -- ============================================================================
 -- Verification:

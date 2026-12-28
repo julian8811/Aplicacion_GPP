@@ -8,15 +8,16 @@ Do not commit connection strings or service keys.
 
 The canonical schema is `backend/supabase_schema.sql`. It already contains the
 final definitions from legacy migrations `001`–`005`, `007`, `008`/`009`–`014` and the
-forward hardening in `015`/`016` (tables, columns, constraints, indexes, RLS
+forward hardening in `015`/`016`/`017` (tables, columns, constraints, indexes, RLS
 policies, auth/profile guards, bootstrap/acceptance RPCs, updated_at triggers
-and object-scoped GPP privileges). **Do not run `001`–`005`, `007`, `009`–`016`
+and object-scoped GPP privileges). **Do not run `001`–`005`, `007`, `009`–`017`
 after it on an empty project**: they would only repeat objects already present
 (the base file is the consolidated schema). For an existing database: apply
 `015_harden_profile_and_invitation_roles.sql` only if it has `014` but not
-`015`, then apply `016_bootstrap_and_direct_access_hardening.sql`; `014` and
-`015` are kept unchanged. Apply forward migrations; never edit or mark them as
-applied without per-migration evidence.
+`015`, then apply `016_bootstrap_and_direct_access_hardening.sql`, then apply
+`017_reject_owner_downgrade_on_invitation.sql`; `014`–`016` are kept unchanged.
+Apply forward migrations; never edit or mark them as applied without
+per-migration evidence.
 
 1. **Backup/snapshot first** (new project has no backups). Record the Supabase
    project ref outside source control.
@@ -89,7 +90,10 @@ applied without per-migration evidence.
    email, concurrent second initial owner, ambiguous multiple owners or missing
    profile; retries for the same owner return `already_owner`; later legitimate
    owners are not globally blocked (explicit service_role promotion still works).
-   Invitation acceptance uses the atomic `public.accept_invitation` RPC.
+   Invitation acceptance uses the atomic `public.accept_invitation` RPC; an
+   existing `owner` is rejected (`owner_protected`/HTTP 409) without consuming
+   the invitation or changing the profile; other roles keep replacement
+   semantics.
 
 ## Preflight (fail-closed, read-only)
 
@@ -251,15 +255,15 @@ Emulated Supabase with an `auth.users` table, `auth.uid()` stub reading
   table until an operator diagnoses how it was created and whether history is
   authoritative.
 - **Minimal schema path** `base -> 006 -> 008`, run twice: all exit 0
-  (idempotent) at SQL-component level. **Full replay path** `base -> 001..016`,
+  (idempotent) at SQL-component level. **Full replay path** `base -> 001..017`,
   run twice: all exit 0 after making `002` guard `pg_cron`, `004`/`005`
   idempotent and adding missing indexes/triggers/grants to base schema.
   Metadata catalog dump (columns, constraints, indexes, policies, triggers,
   functions, table grants, default ACL) is identical between minimal and full
-  replay (including forward migrations `015`/`016`).
+  replay (including forward migrations `015`/`016`/`017`).
 - **Local reconciliation (`recon_min`, `recon_full`, `recon_replay`):**
-  `base+006` catalog equals `base+001..016` and equals `base+006` followed by
-  replay `001..016` (diff exit 0, 21 tables / 81 policies / 3 public triggers /
+  `base+006` catalog equals `base+001..017` and equals `base+006` followed by
+  replay `001..017` (diff exit 0, 21 tables / 81 policies / 3 public triggers /
   7 benchmarks, functions/grants/default ACL compared; history schema absent in
   all three because direct psql files do not write migration versions). Section
   boundaries: app-schema equivalence only—cron extension/schedule (002/008),
@@ -311,6 +315,18 @@ Emulated Supabase with an `auth.users` table, `auth.uid()` stub reading
   `invalid` and only one acceptance resulted. Editor bootstrap applied fresh
   (exit 0) with 21 tables / 81 policies / 3 triggers / 7 benchmarks and 2
   bootstrap/accept functions; direct authenticated GPP read denied (exit 3).
+- **017 owner-protection local tests:** fresh base+006 and legacy pre-017 DB
+  (`8c4f1ba` base + `001..016`): pre-017 owner→viewer downgrade succeeded
+  (reproduced); `017` applied twice exit 0; post-017 owner→admin/editor/viewer
+  returned `owner_protected` with invitation pendiente/accepted_at NULL and role
+  owner; retry returned `owner_protected` with no change; non-owner
+  admin→viewer and editor→editor replaced/accepted (exit 0); injected profile
+  update failure exited 1 with rollback (pendiente/NULL, role editor) and retry
+  accepted; concurrent promoter-to-owner transaction made accept return
+  `owner_protected`/pendiente/owner; concurrent owner→editor commit allowed
+  accept→viewer/aceptada; replay `base+006` vs `base+001..017` catalog/functions/
+  grants/default ACL diff 0; Editor fresh 21/81/3/7/2 functions and
+  `owner_protected` present; `014`–`016` diff vs `8c4f1ba` empty.
 - **Limits:** no live Supabase/TLS connection was attempted (production
   preflight accepts only verified Supabase destinations; no test-only bypass
   exists), so success end-to-end on a real project is unverified. Local
@@ -323,15 +339,15 @@ Emulated Supabase with an `auth.users` table, `auth.uid()` stub reading
 
 - The SQL Editor path (`base + 006`) does **not** write rows in
   `supabase_migrations.schema_migrations`; a future Supabase CLI `db push`
-  against that project would see `001`–`016` as unapplied and replay them.
+  against that project would see `001`–`017` as unapplied and replay them.
 - Current public-schema replay is safe and catalog-identical locally (above),
-  because `002` guards `pg_cron`, `004`/`005` are idempotent, and `007`/`009`–`016`
+  because `002` guards `pg_cron`, `004`/`005` are idempotent, and `007`/`009`–`017`
   converge. This is **not** full equivalence: `002`/`008` can create
   `pg_cron`/`pg_net` and schedule a job when extensions/settings exist in
   Supabase; edge functions/Storage are manual; history rows differ; future
   migrations may not be idempotent. Do not rely on replay as a migration
   strategy.
-- **Do not manually insert/mark `001`–`016` as applied** (or run migration
+- **Do not manually insert/mark `001`–`017` as applied** (or run migration
   repair) without per-migration evidence of equivalence including extensions,
   cron, settings, functions and history—do not edit remote history.
 - Choose one authoritative mechanism before future schema changes: use the
@@ -359,12 +375,15 @@ Emulated Supabase with an `auth.users` table, `auth.uid()` stub reading
   replay compatibility, not required after the base file.
 - `015_harden_profile_and_invitation_roles.sql` is forward-only and idempotent;
   it does not edit `014`. Existing databases that already ran `014` must apply
-  `015`, then `016`. `016_bootstrap_and_direct_access_hardening.sql` is also
+  `015`, then `016`, then `017`. `016_bootstrap_and_direct_access_hardening.sql` is also
   forward-only/idempotent: it adds explicit `bootstrap_owner` and atomic
   `accept_invitation` functions and revokes direct PostgREST privileges on the
   identified GPP tables only from PUBLIC/anon/authenticated (service_role
   granted). It does not change existing default privileges, schema usage,
   sequences or foreign objects. `GRANT`/`REVOKE` apply only to listed GPP
   tables; any custom role inherited by `authenticated`/`anon` or pre-existing
-  GPP grants from other roles require manual review (documented block). See
+  GPP grants from other roles require manual review (documented block).
+- `017_reject_owner_downgrade_on_invitation.sql` only replaces the acceptance
+  function/ACL; it rejects current owner without consuming, keeps replacement
+  for other roles and preserves `014`–`016`. See
   `docs/security/defensive-hardening-review.md` for residual limitations.

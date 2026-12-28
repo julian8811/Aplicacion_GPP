@@ -98,11 +98,11 @@ Local evidence (code paths + PostgreSQL 16 RLS/trigger tests with fictitious row
 - **Public limits:** bursts above 60 requests/minute from the same IP on public
   link/invitation endpoints return 429; oversized public JSON bodies (>64 KiB
   Content-Length) return 413.
-- **Auth/bootstrap/invitations (`016`):** backend `POST /api/auth/signup` now
+- **Auth/bootstrap/invitations (`016`/`017`):** backend `POST /api/auth/signup` now
   returns 403 (no user creation/Admin API call); initial owner is explicit SQL
   `bootstrap_owner(user_id, matching_verified_email)`; invitation acceptance
   calls atomic `accept_invitation` RPC (failure rolls back role/token; API
-  tokens get 403; unverified invitees get 403). Direct PostgREST privileges on
+  tokens get 403; unverified invitees get 403; owners get 409 without consuming/role change). Direct PostgREST privileges on
   GPP tables are revoked for PUBLIC/anon/authenticated (service_role retained).
 
 ## Residual risks / pending decisions
@@ -152,6 +152,31 @@ Local evidence (code paths + PostgreSQL 16 RLS/trigger tests with fictitious row
   retry, unverified user, invalid role and non-manager inviter; mocked backend
   covers RPC failure/race mapping. `GET /api/invitations/token/{token}` exposes
   the invited email to token holders by design; tokens are bearer secrets.
+- **Owner protection on invitation acceptance (`017`):** the RPC now locks the
+  current profile row (`SELECT ... FOR UPDATE`) inside the same transaction and
+  returns `owner_protected` when the current role is `owner`, without changing
+  the profile or consuming the invitation. Backend maps this to HTTP 409
+  `Owner role cannot be replaced by accepting an invitation`; UI displays an
+  explicit Spanish conflict message and guest adapter mirrors the 409. All
+  other existing roles keep the documented replacement behavior (e.g.
+  admin→viewer, editor→viewer, viewer→editor/admin); owner cannot be invited
+  because invitation role check remains admin/editor/viewer. `017` is
+  forward-only, preserves `014`–`016`, updates base schema/Editor bootstrap and
+  only replaces the function/ACL (no table/default/schema changes). Local PG
+  tests: owner→admin/editor/viewer returned `owner_protected` with invitation
+  pending/role owner, including retry; non-owner replacements accepted;
+  injected profile-update failure rolled back invitation/profile and retry
+  succeeded; concurrent promotion to owner while accepting yielded
+  `owner_protected`/pending/owner; concurrent owner demotion committed first
+  allowed replacement; legacy pre-017 DB reproduced owner→viewer downgrade,
+  then `017` applied twice (exit 0) rejected it. Base+006 vs base+001..017
+  catalog/functions/grants/default ACL diff 0; Editor fresh 21/81/3/7/2
+  functions and `owner_protected` present; backend 403 passed; frontend tsc=0,
+  vite build=0. Limits: protection is keyed on the current `profiles.role`
+  value `owner`; if a profile is missing acceptance still creates it (as
+  before), and an owner must have another explicit role change (service_role/
+  owner SQL) before accepting a lower-role invitation; no UI pre-disable check
+  beyond server error; live Supabase not exercised.
 - `POST /api/notifications/send` is self-only (ignores `user_id`; sends to the
   authenticated user's email) but any authenticated user can trigger emails to
   self without rate limiting and the code comment says admin-only; evaluate or
@@ -190,11 +215,11 @@ See `supabase/BOOTSTRAP_EMPTY.md`, `supabase/preflight_bootstrap.sh`,
 
 - The consolidated canonical schema is `backend/supabase_schema.sql`; it already
   includes the final effects of legacy `001`–`005`, `007`, `009`–`014` and the
-  forward authorization hardening `015`/`016` (014/015 untouched). It creates
+  forward authorization hardening `015`/`016`/`017` (014–016 untouched). It creates
   object-scoped revokes/grants for the 21 GPP tables only (no default-privilege
   changes). For an empty project the exact minimal order is:
   `base schema -> 006_seed_industry_benchmarks.sql -> optional 008_schedule_reminders_cron.sql`.
-  Existing databases: apply `015` (if not already) then `016`.
+  Existing databases: apply `015` (if not already), `016`, then `017`.
 - **Preflight is fail-closed and read-only:** requires non-secret
   `EXPECTED_PROJECT_REF` and a password in `DATABASE_URL`; rejects `hostaddr`,
   `service`/`servicefile`, unsafe params, duplicate/conflicting/multiple hosts,
@@ -334,7 +359,7 @@ MERGEABLE/CLEAN, 0 reviews/0 CI checks. The hardening commit is on local
   where behavior intentionally changed (signed uploads, HTTPS-only webhooks,
   404 ownership responses).
 - Reconciliation/history: local PostgreSQL 16 confirmed `base+006`,
-  `base+001..016`, and `base+006` then replay `001..016` produce identical
+  `base+001..017`, and `base+006` then replay `001..017` produce identical
   public-schema catalogs (diff 0; 21 tables/81 policies/3 public triggers/7
   benchmarks; functions/grants/default ACL included in the compare). SQL Editor
   writes no `supabase_migrations` version rows and cron/extensions/edge/Storage/
@@ -358,6 +383,6 @@ MERGEABLE/CLEAN, 0 reviews/0 CI checks. The hardening commit is on local
   ambiguous duplicate owners and allowed later owner promotion via service_role.
   `accept_invitation` RPC passed concurrent same-token (second invalid), injected
   profile-update failure rollback/retry, unverified invitee rejection and
-  non-manager inviter rejection. New mocked suite: 395 passed (compileall 0).
+  non-manager inviter rejection. New mocked suite: 403 passed (compileall 0).
 - Preproduction metadata, proven-vs-unknown, dependencies/variable owners and
   next safe step: `docs/deployment/preproduction-readiness.md`.

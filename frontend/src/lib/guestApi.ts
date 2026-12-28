@@ -1527,6 +1527,9 @@ function handleInvitations(
     if (currentEmail !== invitation.email.trim().toLowerCase()) {
       return fail(config, 403, 'Invitation email does not match current user')
     }
+    if (guestState.profile.role === 'owner') {
+      return fail(config, 409, 'Owner role cannot be replaced by accepting an invitation')
+    }
     invitation.status = 'aceptada'
     invitation.accepted_at = new Date().toISOString()
     guestState.profile.role = invitation.role

@@ -58,7 +58,7 @@ project); no remote/bootstrap/deploy/config changes performed.
 ## 3. Local proven vs unknown
 
 **Proven locally (offline/mocked/local PostgreSQL 16):**
-- Backend: `compileall` exit 0; `pytest -q` exit 0 — **395 passed**.
+- Backend: `compileall` exit 0; `pytest -q` exit 0 — **403 passed**; frontend `tsc=0`, `vite build=0`.
 - Frontend: `tsc --noEmit` exit 0; `vite build` exit 0; guest functional check
   exit 0 (4/4: private `gpp-storage://` persistence, saved doc, renewed signed
   URL on open, external anchor).
@@ -115,7 +115,7 @@ project); no remote/bootstrap/deploy/config changes performed.
 | Supabase Storage | Private bucket `gpp-files` (or `SUPABASE_STORAGE_BUCKET`), 5 MiB, allowed MIME list; backend service role; owner: Supabase admin | Not created/verified |
 | Edge functions | Deploy `check-due-notifications` and `send-email` (Deno imports); owner: Supabase/backend | Not deployed/verified |
 | Cron | Enable `pg_cron`/`pg_net`, set `app.supabase_url`/`app.service_role_key`, run guarded `008` after edge function; owner: Supabase admin | Not verified; local skips without extensions |
-| DB backup/migration mechanism | Snapshot/PITR + decide SQL Editor baseline vs CLI migration runner; apply forward `015` then `016` on existing DBs without editing `014`/`015`; owner: DB admin/maintainer | New project has no backups; history reconciliation decision pending |
+| DB backup/migration mechanism | Snapshot/PITR + decide SQL Editor baseline vs CLI migration runner; apply forward `015`, `016`, then `017` on existing DBs without editing `014`–`016`; owner: DB admin/maintainer | New project has no backups; history reconciliation decision pending |
 
 **Environment variables by service and responsible owner (values never shown):**
 - **Vercel (build-time):** `VITE_API_URL` (backend URL; deployer/backend owner),
@@ -131,9 +131,10 @@ project); no remote/bootstrap/deploy/config changes performed.
   `GOOGLE_CLIENT_SECRET` (auth owner).
 - **Migration administration only:** `SUPABASE_DB_PASSWORD` (DB admin; not in
   frontend; avoid shell history/argv), or `EXPECTED_PROJECT_REF` (maintainer,
-  non-secret). Apply `015_harden_profile_and_invitation_roles.sql` after `014`
-  and `016_bootstrap_and_direct_access_hardening.sql` after `015` on existing
-  databases; never edit/history-mark 014/015 or earlier migrations. Initial owner
+  non-secret). Apply `015_harden_profile_and_invitation_roles.sql` after `014`,
+  `016_bootstrap_and_direct_access_hardening.sql` after `015`, and
+  `017_reject_owner_downgrade_on_invitation.sql` after `016` on existing
+  databases; never edit/history-mark 014–016 or earlier migrations. Initial owner
   is promoted only by explicit `SELECT public.bootstrap_owner('<verified-auth-user-uuid>', '<verified-email>');`
   after Supabase Auth email verification; backend `/auth/signup` is disabled.
 - **Edge/cron secrets/settings:** `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, DB

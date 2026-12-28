@@ -214,7 +214,14 @@ export function AcceptInvitationPage() {
       const response = await acceptInvitation.mutateAsync()
       setAcceptedRole(response.role)
     } catch (error) {
-      setAcceptError(invitationErrorMessage(error, 'No se pudo aceptar la invitación'))
+      const status = (error as { response?: { status?: number } })?.response?.status
+      if (status === 409) {
+        setAcceptError(
+          'No se puede aceptar: el rol de propietario (owner) no puede reemplazarse con una invitación.'
+        )
+      } else {
+        setAcceptError(invitationErrorMessage(error, 'No se pudo aceptar la invitación'))
+      }
     }
   }
 

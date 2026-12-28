@@ -116,6 +116,21 @@ def test_seed_and_legacy_migrations_are_safe_for_replay():
     assert "REVOKE USAGE ON SCHEMA" not in hardening_016
     assert "profiles_single_owner_idx" not in hardening_016
 
+    hardening_017 = (
+        MIGRATIONS / "017_reject_owner_downgrade_on_invitation.sql"
+    ).read_text()
+    assert "CREATE OR REPLACE FUNCTION public.accept_invitation(" in hardening_017
+    assert "owner_protected" in hardening_017
+    assert "FROM public.profiles p" in hardening_017
+    assert "REVOKE ALL ON FUNCTION public.accept_invitation(uuid, uuid, text, text) FROM PUBLIC, anon, authenticated;" in hardening_017
+    assert "GRANT EXECUTE ON FUNCTION public.accept_invitation(uuid, uuid, text, text) TO service_role;" in hardening_017
+    assert "ON ALL TABLES IN SCHEMA public" not in hardening_017
+    assert "ON ALL SEQUENCES IN SCHEMA public" not in hardening_017
+    assert "ALTER DEFAULT PRIVILEGES" not in hardening_017
+    assert "REVOKE USAGE ON SCHEMA" not in hardening_017
+    assert "REVOKE ALL PRIVILEGES ON TABLE" not in hardening_017
+    assert "owner_protected" in SCHEMA
+
 
 def test_bootstrap_docs_and_script_exist():
     assert (REPO / "supabase/BOOTSTRAP_EMPTY.md").is_file()

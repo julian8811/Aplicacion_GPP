@@ -245,6 +245,8 @@ class FakeRpcQuery:
             return FakeResult([{"status": "forbidden", "role": None}])
         user_id = params.get("p_user_id")
         profile = next((row for row in profiles if row.get("id") == user_id), None)
+        if profile is not None and profile.get("role") == "owner":
+            return FakeResult([{"status": "owner_protected", "role": None}])
         if profile is None:
             profiles.append(
                 {

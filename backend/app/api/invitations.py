@@ -249,6 +249,11 @@ async def accept_invitation(token: str, user: dict = Depends(get_current_user)):
         )
     if status == "unverified":
         raise HTTPException(status_code=403, detail="Email verification required")
+    if status == "owner_protected":
+        raise HTTPException(
+            status_code=409,
+            detail="Owner role cannot be replaced by accepting an invitation",
+        )
     if status == "invalid":
         raise HTTPException(status_code=422, detail="Invitation is not valid")
     raise HTTPException(status_code=503, detail="Invitation could not be completed")

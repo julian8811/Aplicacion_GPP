@@ -581,6 +581,7 @@ DECLARE
     v_inviter_role text;
     v_user_email text;
     v_user_confirmed timestamptz;
+    v_current_role text;
 BEGIN
     IF p_invitation_id IS NULL OR p_user_id IS NULL THEN
         RETURN QUERY SELECT 'invalid'::text, NULL::text;
@@ -642,8 +643,23 @@ BEGIN
         RETURN;
     END IF;
 
-    UPDATE public.profiles SET role = p_role WHERE id = p_user_id;
-    IF NOT FOUND THEN
+    -- Lock the current profile row before checking its role so a concurrent
+    -- role change serializes with this transaction. Owners are never downgraded
+    -- by accepting an invitation; return without consuming the invitation.
+    SELECT p.role INTO v_current_role
+      FROM public.profiles p
+     WHERE p.id = p_user_id
+       FOR UPDATE;
+    IF FOUND THEN
+        IF v_current_role = 'owner' THEN
+            RETURN QUERY SELECT 'owner_protected'::text, NULL::text;
+            RETURN;
+        END IF;
+        UPDATE public.profiles SET role = p_role WHERE id = p_user_id;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'gpp_accept_invitation_profile_update_failed' USING ERRCODE = 'P0001';
+        END IF;
+    ELSE
         INSERT INTO public.profiles (id, email, role)
         VALUES (p_user_id, p_user_email, p_role);
     END IF;

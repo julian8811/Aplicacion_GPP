@@ -205,6 +205,76 @@ def test_signup_endpoint_blocked_even_for_bootstrap_like_email(monkeypatch, fake
     assert len(fake_db.tables["profiles"]) == 1
 
 
+@pytest.mark.parametrize("invited_role", ["admin", "editor", "viewer"])
+def test_owner_invitation_accept_rejected_without_consuming(fake_db, invited_role):
+    fake_db.tables["profiles"] = [
+        {"id": "invitee-1", "email": "invitee@example.com", "role": "owner"},
+        {"id": "owner-1", "email": "m@example.com", "role": "owner"},
+    ]
+    fake_db.tables["invitations"] = [_invitation("owner-1", role=invited_role)]
+    invitee = {
+        "id": "invitee-1",
+        "email": "invitee@example.com",
+        "role": "owner",
+        "establishment_name": None,
+    }
+    try:
+        client = _as_user(invitee)
+        response = client.post("/api/invitations/token/tok-authz/accept")
+        assert response.status_code == 409
+        assert response.json()["detail"] == (
+            "Owner role cannot be replaced by accepting an invitation"
+        )
+        invitation = fake_db.tables["invitations"][0]
+        assert invitation["status"] == "pendiente"
+        assert invitation["accepted_at"] is None
+        assert fake_db.tables["profiles"][0]["role"] == "owner"
+        retry = client.post("/api/invitations/token/tok-authz/accept")
+        assert retry.status_code == 409
+        assert fake_db.tables["invitations"][0]["status"] == "pendiente"
+        assert fake_db.tables["profiles"][0]["role"] == "owner"
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+
+
+@pytest.mark.parametrize(
+    "current_role,invited_role",
+    [
+        ("admin", "viewer"),
+        ("admin", "editor"),
+        ("editor", "viewer"),
+        ("viewer", "editor"),
+        ("viewer", "admin"),
+    ],
+)
+def test_non_owner_invitation_accept_still_replaces_role(
+    fake_db, current_role, invited_role
+):
+    fake_db.tables["profiles"] = [
+        {"id": "invitee-1", "email": "invitee@example.com", "role": current_role},
+        {"id": "owner-1", "email": "m@example.com", "role": "owner"},
+    ]
+    fake_db.tables["invitations"] = [_invitation("owner-1", role=invited_role)]
+    invitee = {
+        "id": "invitee-1",
+        "email": "invitee@example.com",
+        "role": current_role,
+        "establishment_name": None,
+    }
+    try:
+        client = _as_user(invitee)
+        response = client.post("/api/invitations/token/tok-authz/accept")
+        assert response.status_code == 200
+        assert response.json() == {
+            "message": "Invitation accepted",
+            "role": invited_role,
+        }
+        assert fake_db.tables["profiles"][0]["role"] == invited_role
+        assert fake_db.tables["invitations"][0]["status"] == "aceptada"
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+
+
 def test_api_token_cannot_accept_invitation(fake_db):
     fake_db.tables["profiles"] = [
         {"id": "invitee-1", "email": "invitee@example.com", "role": "editor"},
@@ -475,3 +545,19 @@ def test_sql_authz_hardening_contract_and_014_preserved():
         "public.training_records",
     ):
         assert table in migration_016
+
+    migration_017 = (
+        REPO / "supabase/migrations/017_reject_owner_downgrade_on_invitation.sql"
+    ).read_text()
+    for text in (schema, migration_017):
+        assert "CREATE OR REPLACE FUNCTION public.accept_invitation(" in text
+        assert "owner_protected" in text
+        assert "FROM public.profiles p" in text and "FOR UPDATE;" in text
+        assert "ON ALL TABLES IN SCHEMA public" not in text
+        assert "ON ALL SEQUENCES IN SCHEMA public" not in text
+        assert "ALTER DEFAULT PRIVILEGES" not in text
+        assert "REVOKE USAGE ON SCHEMA" not in text
+        assert "profiles_single_owner_idx" not in text
+    assert "REVOKE ALL ON FUNCTION public.accept_invitation(uuid, uuid, text, text) FROM PUBLIC, anon, authenticated;" in migration_017
+    assert "GRANT EXECUTE ON FUNCTION public.accept_invitation(uuid, uuid, text, text) TO service_role;" in migration_017
+    assert "REVOKE ALL PRIVILEGES ON TABLE" not in migration_017

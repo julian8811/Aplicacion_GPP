@@ -66,7 +66,7 @@ uvicorn main:app --host 0.0.0.0 --port 8000
 ## API Endpoints
 
 ### Authentication
-- `POST /auth/signup` - Register new user
+- `POST /auth/signup` - Disabled fail-closed (403); register via Supabase Auth email-verified signup and promote initial owner with `public.bootstrap_owner` SQL.
 - `POST /auth/login` - Login user
 - `POST /auth/logout` - Logout user
 - `GET /auth/me` - Get current user

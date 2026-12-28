@@ -161,7 +161,16 @@ async def get_invitation_by_token(token: str):
 
 @router.post("/token/{token}/accept", dependencies=[Depends(limit_public_invitations)])
 async def accept_invitation(token: str, user: dict = Depends(get_current_user)):
-    """Accept an invitation matching the authenticated user's email."""
+    """Accept an invitation matching the authenticated user's email.
+
+    Role grant and invitation consumption happen atomically in the
+    `public.accept_invitation` SQL RPC (single transaction, row lock). The role
+    is never marked accepted if the profile grant fails; concurrent accepts
+    serialize on the invitation row and only one can consume the token.
+    """
+    if user.get("auth_method") == "api_token":
+        raise HTTPException(status_code=403, detail="API tokens cannot accept invitations")
+
     supabase = get_db()
     response = (
         supabase.table("invitations").select("*").eq("token", token).execute()
@@ -206,38 +215,43 @@ async def accept_invitation(token: str, user: dict = Depends(get_current_user)):
         )
 
     user_id = user.get("id")
-    updated_rows = []
     try:
-        updated = (
-            supabase.table("profiles")
-            .update({"role": role})
-            .eq("id", user_id)
-            .execute()
-        )
-        updated_rows = updated.data or []
+        rpc_response = supabase.rpc(
+            "accept_invitation",
+            {
+                "p_invitation_id": invitation.get("id"),
+                "p_user_id": user_id,
+                "p_user_email": user.get("email") or invitation.get("email") or "",
+                "p_role": role,
+            },
+        ).execute()
     except Exception:
-        updated_rows = []
+        raise HTTPException(status_code=503, detail="Invitation could not be completed")
 
-    if not updated_rows:
-        try:
-            supabase.table("profiles").upsert(
-                {
-                    "id": user_id,
-                    "email": user.get("email") or invitation.get("email") or "",
-                    "role": role,
-                },
-                on_conflict="id",
-            ).execute()
-        except Exception:
-            # Profile synchronization is best-effort; the invitation still
-            # records the accepted state below.
-            pass
-
-    supabase.table("invitations").update(
-        {"status": "aceptada", "accepted_at": _now_iso()}
-    ).eq("id", invitation.get("id")).eq("status", "pendiente").execute()
-
-    return {"message": "Invitation accepted", "role": role}
+    data = rpc_response.data
+    if isinstance(data, list):
+        result = data[0] if data else {}
+    elif isinstance(data, dict):
+        result = data
+    else:
+        result = {}
+    status = result.get("status") if isinstance(result, dict) else None
+    if status == "accepted":
+        return {"message": "Invitation accepted", "role": result.get("role") or role}
+    if status == "not_found":
+        raise HTTPException(status_code=404, detail="Invitation not found")
+    if status == "forbidden":
+        raise HTTPException(status_code=403, detail="Invitation inviter is not authorized")
+    if status == "email_mismatch":
+        raise HTTPException(
+            status_code=403,
+            detail="Invitation email does not match current user",
+        )
+    if status == "unverified":
+        raise HTTPException(status_code=403, detail="Email verification required")
+    if status == "invalid":
+        raise HTTPException(status_code=422, detail="Invitation is not valid")
+    raise HTTPException(status_code=503, detail="Invitation could not be completed")
 
 
 @router.delete("/{invitation_id}")

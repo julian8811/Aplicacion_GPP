@@ -24,9 +24,6 @@ class Settings(BaseSettings):
 
     establishment_name: str = "Establecimiento GPP"
 
-    # Only this email may self-register as "owner" (empty disables bootstrap owner)
-    bootstrap_owner_email: str = ""
-
     # Temporary signed URL lifetime for private Storage objects (seconds, clamped 30..3600)
     upload_signed_url_ttl: int = 300
 

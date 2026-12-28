@@ -2,10 +2,8 @@ import logging
 from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, Header
 from typing import Optional
-from app.config import get_settings
 from app.core.supabase import (
     get_db,
-    get_supabase_admin_client,
     get_supabase_client,
 )
 from app.auth.schemas import (
@@ -59,85 +57,17 @@ def _load_profile(user_id: str) -> Optional[dict]:
 
 @router.post("/signup", response_model=AuthResponse)
 async def signup(data: SignupRequest):
-    """Create a new user with Supabase Auth and create their profile"""
-    supabase = get_supabase_client()
-    supabase_admin = get_supabase_admin_client()
-    settings = get_settings()
+    """Fail-closed: backend self-service signup is disabled.
 
-    # Only the explicitly configured bootstrap email may claim the bootstrap
-    # owner role, and only while no owner profile exists yet. Email ownership
-    # must still be verified by the Supabase Auth project configuration; the
-    # endpoint fails closed (editor) if the owner lookup is unavailable.
-    bootstrap_owner_email = (settings.bootstrap_owner_email or "").strip().lower()
-    email_matches_bootstrap = (
-        bool(bootstrap_owner_email)
-        and data.email.strip().lower() == bootstrap_owner_email
-    )
-    owner_already_exists = True
-    if email_matches_bootstrap:
-        try:
-            owner_response = (
-                get_db()
-                .table("profiles")
-                .select("id")
-                .eq("role", "owner")
-                .execute()
-            )
-            owner_already_exists = bool(owner_response.data)
-        except Exception:
-            owner_already_exists = True
-    is_bootstrap_owner = email_matches_bootstrap and not owner_already_exists
-    user_role = "owner" if is_bootstrap_owner else "editor"
-
-    # Create user with Supabase Auth
-    try:
-        auth_response = supabase_admin.auth.admin.create_user({
-            "email": data.email,
-            "password": data.password,
-            "email_confirm": True,
-            "user_metadata": {
-                "role": user_role,
-                "establishment_name": data.establishment_name,
-            },
-        })
-        user_id = auth_response.user.id
-    except Exception:
-        logger.exception("Failed to create auth user during signup")
-        raise HTTPException(status_code=400, detail="Could not create user")
-
-    # Create or update profile (the auth trigger may already have created it)
-    try:
-        db = get_db()
-        db.table("profiles").upsert(
-            {
-                "id": user_id,
-                "email": data.email,
-                "establishment_name": data.establishment_name,
-                "role": user_role,
-            },
-            on_conflict="id",
-        ).execute()
-    except Exception:
-        logger.exception("Failed to persist profile during signup for user %s", user_id)
-
-    # Get session tokens
-    session_response = supabase.auth.sign_in_with_password(
-        credentials={"email": data.email, "password": data.password}
-    )
-
-    if not session_response.session:
-        raise HTTPException(status_code=500, detail="Failed to create session")
-
-    return AuthResponse(
-        access_token=session_response.session.access_token,
-        refresh_token=session_response.session.refresh_token,
-        user=UserResponse(
-            id=user_id,
-            email=data.email,
-            role=user_role,
-            establishment_name=data.establishment_name
-        )
-    )
+    The previous implementation created users through the Supabase Admin API
+    with `email_confirm: True` (bypassing email verification) and granted the
+    owner role from a declared email. Registration must use Supabase Auth's own
+    sign-up flow with email confirmation enabled in the project; the initial
+    owner is promoted only through the explicit SQL function
+    `public.bootstrap_owner(user_id, email)` after the auth user's email is
+    verified. This endpoint performs no Admin API call and creates nothing.
+    """
+    raise HTTPException(status_code=403, detail="Self-service signup is disabled")
 
 
 @router.post("/login", response_model=AuthResponse)

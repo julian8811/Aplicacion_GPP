@@ -50,14 +50,27 @@ Local evidence (code paths + PostgreSQL 16 RLS/trigger tests with fictitious row
   returned a hardcoded `role: owner` identity (unused by routes; guest mode is
   frontend-only local adapter). It now fails closed with 401; no backend guest
   owner identity exists.
-- **Owner bootstrap signup (hardened, residual):** `/api/auth/signup` now grants
-  owner only if no profile with role `owner` exists yet (fails closed to editor
-  if lookup fails). Residual/production blocker: it still calls Supabase admin
-  `create_user` with `email_confirm: True` and matches the configured bootstrap
-  email string; until Supabase Auth email verification is configured and the
-  bootstrap owner is provisioned in a controlled window, an early caller knowing
-  the email could claim owner. Documented rather than silently changing the
-  Supabase Auth confirmation flow.
+- **Signup/owner bootstrap (auto-assignment and email-confirmation bypass removed):**
+  `POST /api/auth/signup` is disabled fail-closed (403) and performs no Admin API
+  call; the previous path used Supabase Admin `email_confirm: True` and granted
+  owner from a declared bootstrap email. Initial owner creation is now only the
+  explicit SQL function `public.bootstrap_owner(user_id, email)` in the base
+  schema and `016`: execute is revoked from PUBLIC/anon/authenticated and granted
+  to service_role/owner; it requires an explicit auth user id, matching email,
+  and a verified email (`auth.users.email_confirmed_at IS NOT NULL`); an
+  advisory transaction lock serializes concurrent calls; same-target retries
+  return `already_owner`; a different target fails
+  `bootstrap_owner_already_initialized`; multiple pre-existing owners fail closed
+  with `bootstrap_owner_ambiguous_state`. It does **not** impose a global
+  single-owner constraint: later legitimate owners can still be promoted
+  explicitly by service_role/owner SQL. Local PG tests covered unverified/wrong
+  email, permission denied for authenticated, concurrency (different target
+  fails, same target idempotent), retries, duplicates fail-closed and a later
+  owner update succeeding. Frontend `useAuth.signup` uses Supabase Auth `signUp`
+  only (no admin bypass); production must still enable Supabase Auth email
+  confirmation and provision the owner with the verified auth user id. No real
+  Supabase Auth flow was tested. `BOOTSTRAP_OWNER_EMAIL`/handling was removed
+  from backend config/docs.
 - **Frontend role trust:** UI admin gates (`AppShell`, `admin/ExportPage`) only
   display based on `/api/profiles/me` (`profile.role` returned by the backend);
   no frontend code reads `user_metadata.role` for authorization and guest mode
@@ -85,6 +98,12 @@ Local evidence (code paths + PostgreSQL 16 RLS/trigger tests with fictitious row
 - **Public limits:** bursts above 60 requests/minute from the same IP on public
   link/invitation endpoints return 429; oversized public JSON bodies (>64 KiB
   Content-Length) return 413.
+- **Auth/bootstrap/invitations (`016`):** backend `POST /api/auth/signup` now
+  returns 403 (no user creation/Admin API call); initial owner is explicit SQL
+  `bootstrap_owner(user_id, matching_verified_email)`; invitation acceptance
+  calls atomic `accept_invitation` RPC (failure rolls back role/token; API
+  tokens get 403; unverified invitees get 403). Direct PostgREST privileges on
+  GPP tables are revoked for PUBLIC/anon/authenticated (service_role retained).
 
 ## Residual risks / pending decisions
 
@@ -102,24 +121,50 @@ Local evidence (code paths + PostgreSQL 16 RLS/trigger tests with fictitious row
   multi-tenant isolation is required, scope backups to an organization or
   restrict admin role assignment. After 015, ordinary users can no longer
   self-assign admin, but any genuine admin still exports all tenants' rows.
-- Direct PostgREST RLS is row-owner-scoped, but `015` does not add policy-level
-  foreign-key ownership checks: an authenticated client can insert its own row
-  referencing another owner's parent id (for example `evaluation_id`, `site_id`,
-  `audit_id`), which cannot read the foreign row but may later be affected by
-  cascade deletes. Backend API routes validate FK ownership with `ensure_owned`;
-  for production, either keep direct PostgREST table access disabled/revoked for
-  app tables (frontend uses only backend APIs + Supabase Auth) or add owner-check
-  constraints/policies per FK.
-- Invitation acceptance can still be performed with a personal API token (it is
-  a bearer credential equivalent to the user); reset/rotate tokens if exposed.
-  `GET /api/invitations/token/{token}` exposes invited email to token holders
-  by design; tokens are secrets.
-- `notifications/test` lets an admin send a test email to an arbitrary address;
-  it is gated by the profile role (admin) and now relies on 015 to prevent
-  self-escalation, but remains a privileged capability to monitor.
-- `auth/signup` owner bootstrap relies on Supabase Auth email confirmation
-  settings (see above); verify email verification is enabled in the hosted
-  project or provision the owner manually and clear `BOOTSTRAP_OWNER_EMAIL`.
+- **Direct PostgREST and cross-owner FKs (mitigated for GPP tables; inherited-role residual):**
+  frontend code uses Supabase only for `auth` (`signIn`, `signUp`, `signOut`,
+  `getSession`, `onAuthStateChange`) and has no `supabase.from/rpc/storage` calls;
+  backend and edge functions use service_role. Fresh base schema and forward
+  `016` explicitly revoke privileges on the 21 identified GPP tables from
+  PUBLIC/anon/authenticated and grant them to service_role; they contain no
+  `ON ALL TABLES/SEQUENCES`, no schema revoke and no default-privilege change.
+  Local PG reproduced pre-016 direct authenticated FK abuse (own row referencing
+  another owner's parent id) and then verified post-016 direct GPP table access
+  fails `permission denied`; service_role still works and the auth trigger
+  creates `profiles` when a `supabase_auth_admin` role with no public table
+  grants inserts into `auth.users`. `pg_default_acl` was unchanged before/after
+  for fresh base with pre-existing defaults and for 016 advance on a legacy DB;
+  foreign existing/future table and sequence privileges were preserved. Residual:
+  privileges inherited through custom roles granted to authenticated/anon cannot
+  be removed by object-level revokes without affecting that role; production
+  must verify role memberships/effective `has_table_privilege` (standard
+  Supabase roles are expected; custom inherited grants are a manual block).
+  Backend API routes still validate FK ownership with `ensure_owned`; no
+  policy-level FK checks were added.
+- **Invitation acceptance atomicity/privilege:** `public.accept_invitation`
+  RPC in `016`/base locks the invitation row, revalidates status/expiry/email/
+  role/inviter owner-or-admin and verified invitee email
+  (`email_confirmed_at`), grants the profile role and marks the invitation
+  accepted in one transaction. Any failure rolls back both changes; a concurrent
+  same-token second call returns invalid without granting again; retries after a
+  simulated profile-update failure succeed; personal API tokens cannot accept
+  invitations (403). Local PG covered concurrency, injected failure rollback,
+  retry, unverified user, invalid role and non-manager inviter; mocked backend
+  covers RPC failure/race mapping. `GET /api/invitations/token/{token}` exposes
+  the invited email to token holders by design; tokens are bearer secrets.
+- `POST /api/notifications/send` is self-only (ignores `user_id`; sends to the
+  authenticated user's email) but any authenticated user can trigger emails to
+  self without rate limiting and the code comment says admin-only; evaluate or
+  rate-limit before production. `POST /api/notifications/test` lets an admin send
+  a test email to an arbitrary address; it is gated by the profile role (admin)
+  and relies on 015/016 to prevent self-escalation, but remains a privileged
+  capability to monitor. Tests cover self-only targeting and recipient rules.
+- `POST /api/auth/signup` is intentionally blocked; Supabase Auth email
+  confirmation must be enabled in the hosted project before public frontend
+  signup, and the initial owner must be promoted explicitly with
+  `select public.bootstrap_owner('<verified-auth-user-uuid>', '<verified-email>');`
+  after the user confirms the email. Supabase Auth email-confirmation settings
+  were not verified locally.
 - `GET /api/invitations/token/{token}` exposes the invited email to token
   holders by design; tokens are bearer secrets and must be shared carefully.
 - Guest upload map is in-memory only; after a full reload, previously uploaded
@@ -127,9 +172,15 @@ Local evidence (code paths + PostgreSQL 16 RLS/trigger tests with fictitious row
   use external URLs). Acceptable for demo mode; persist guest metadata if needed.
 - Guest webhook URL validation was aligned to the backend HTTPS/public rule
   (localhost/private literals/hostnames rejected).
-- No migrations or Supabase projects were changed; Supabase account has only two
-  projects (Bureau, Estudios de Patentabilidad) at the free-project limit and
-  neither was used or paused.
+- No migrations or Supabase projects were changed. Earlier session observed only
+  two Supabase projects (Bureau, Estudios de Patentabilidad) at the free-project
+  limit and neither was used or paused. The user later clarified that the link
+  identified as GPP was the **Vercel project `estudios-patentabilidad`**, not a
+  Supabase project: its visible source/content is patent-related and no
+  connection to Aplicacion_GPP was tested. The user reports the verified GPP
+  Supabase project ref as `wkyomxxpwgkqhikmrcif`; this session did not connect to
+  or validate it remotely. Do not assume Git is linked to that Vercel project or
+  substitute production.
 
 ## Empty-database bootstrap and schema verification
 
@@ -139,9 +190,11 @@ See `supabase/BOOTSTRAP_EMPTY.md`, `supabase/preflight_bootstrap.sh`,
 
 - The consolidated canonical schema is `backend/supabase_schema.sql`; it already
   includes the final effects of legacy `001`–`005`, `007`, `009`–`014` and the
-  forward authorization hardening `015` (014 untouched). For an
-  empty project the exact minimal order is:
+  forward authorization hardening `015`/`016` (014/015 untouched). It creates
+  object-scoped revokes/grants for the 21 GPP tables only (no default-privilege
+  changes). For an empty project the exact minimal order is:
   `base schema -> 006_seed_industry_benchmarks.sql -> optional 008_schedule_reminders_cron.sql`.
+  Existing databases: apply `015` (if not already) then `016`.
 - **Preflight is fail-closed and read-only:** requires non-secret
   `EXPECTED_PROJECT_REF` and a password in `DATABASE_URL`; rejects `hostaddr`,
   `service`/`servicefile`, unsafe params, duplicate/conflicting/multiple hosts,
@@ -281,19 +334,30 @@ MERGEABLE/CLEAN, 0 reviews/0 CI checks. The hardening commit is on local
   where behavior intentionally changed (signed uploads, HTTPS-only webhooks,
   404 ownership responses).
 - Reconciliation/history: local PostgreSQL 16 confirmed `base+006`,
-  `base+001..015`, and `base+006` then replay `001..015` produce identical
+  `base+001..016`, and `base+006` then replay `001..016` produce identical
   public-schema catalogs (diff 0; 21 tables/81 policies/3 public triggers/7
-  benchmarks). SQL Editor writes no `supabase_migrations` version rows and
-  cron/extensions/edge/Storage/history semantics differ; do not mark versions
-  applied without per-migration evidence. An existing
-  `supabase_migrations.schema_migrations` table (even 0 rows) keeps preflight/
-  guard closed (`MIGRATION_HISTORY_PRESENT`/`gpp_bootstrap_migration_history_present`).
+  benchmarks; functions/grants/default ACL included in the compare). SQL Editor
+  writes no `supabase_migrations` version rows and cron/extensions/edge/Storage/
+  history semantics differ; do not mark versions applied without per-migration
+  evidence. An existing `supabase_migrations.schema_migrations` table (even 0
+  rows) keeps preflight/guard closed
+  (`MIGRATION_HISTORY_PRESENT`/`gpp_bootstrap_migration_history_present`).
 - Authorization/RLS local PostgreSQL tests (fictitious IDs): pre-015 DB
   reproduced editor→admin profile update and editor self-minted admin
   invitation; new base schema and `015` (applied twice) rejected role/email
   updates (`profiles_privileged_fields_forbidden`) and direct profile insert
   (`profiles_direct_insert_forbidden`), denied editor invitation insert (0 rows),
   allowed manager invitation insert and `service_role` role updates; own
-  full_name update succeeded. New mocked tests: 390 passed (compileall 0).
+  full_name update succeeded. `016` advanced twice on a pre-016 legacy DB with
+  unchanged `pg_default_acl` and preserved foreign table/sequence privileges;
+  fresh base with pre-existing defaults preserved `pg_default_acl` and foreign
+  existing/future object privileges while direct authenticated/anon access to
+  GPP tables failed. `bootstrap_owner` rejected unverified/mismatched email and
+  authenticated execute, serialized concurrent different-target calls (second
+  failed), same-target concurrent retry returned `already_owner`, rejected
+  ambiguous duplicate owners and allowed later owner promotion via service_role.
+  `accept_invitation` RPC passed concurrent same-token (second invalid), injected
+  profile-update failure rollback/retry, unverified invitee rejection and
+  non-manager inviter rejection. New mocked suite: 395 passed (compileall 0).
 - Preproduction metadata, proven-vs-unknown, dependencies/variable owners and
   next safe step: `docs/deployment/preproduction-readiness.md`.

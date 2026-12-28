@@ -3,6 +3,7 @@
 All tests use fake local data only; no network, Supabase, or real secrets.
 """
 import asyncio
+import re
 from datetime import date, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -15,6 +16,8 @@ from starlette.requests import Request
 from main import app
 from app.core.dependencies import get_current_user
 import app.core.dependencies as deps_module
+import app.auth.router as auth_module
+from app.email.resend_client import resend_client as resend_singleton
 from test_ownership import (  # noqa: F401
     FakeDB,
     OWNER,
@@ -22,7 +25,6 @@ from test_ownership import (  # noqa: F401
     api_client,
     fake_db,
     seed_db,
-    _patch_signup,
 )
 
 
@@ -179,11 +181,16 @@ def test_profile_patch_cannot_set_role_or_email(fake_db):
         app.dependency_overrides.pop(get_current_user, None)
 
 
-def test_signup_bootstrap_owner_only_while_no_owner_exists(monkeypatch, fake_db):
+def test_signup_endpoint_blocked_even_for_bootstrap_like_email(monkeypatch, fake_db):
     fake_db.tables["profiles"] = [
         {"id": "existing-owner", "email": "owner@example.com", "role": "owner"}
     ]
-    created = _patch_signup(monkeypatch, fake_db, "owner@example.com")
+    calls = []
+    monkeypatch.setattr(
+        auth_module,
+        "get_db",
+        lambda: calls.append("db") or fake_db,
+    )
     response = TestClient(app).post(
         "/api/auth/signup",
         json={
@@ -192,13 +199,142 @@ def test_signup_bootstrap_owner_only_while_no_owner_exists(monkeypatch, fake_db)
             "establishment_name": "Sede",
         },
     )
-    assert response.status_code == 200
-    assert response.json()["user"]["role"] == "editor"
-    created_profile = next(
-        p for p in fake_db.tables["profiles"] if p["id"] == "new-user-id"
+    assert response.status_code == 403
+    assert response.json()["detail"] == "Self-service signup is disabled"
+    assert calls == []
+    assert len(fake_db.tables["profiles"]) == 1
+
+
+def test_api_token_cannot_accept_invitation(fake_db):
+    fake_db.tables["profiles"] = [
+        {"id": "invitee-1", "email": "invitee@example.com", "role": "editor"},
+        {"id": "owner-1", "email": "m@example.com", "role": "owner"},
+    ]
+    fake_db.tables["invitations"] = [_invitation("owner-1", role="admin")]
+    user = {
+        "id": "invitee-1",
+        "email": "invitee@example.com",
+        "role": "editor",
+        "establishment_name": None,
+        "auth_method": "api_token",
+    }
+    try:
+        client = _as_user(user)
+        response = client.post("/api/invitations/token/tok-authz/accept")
+        assert response.status_code == 403
+        assert response.json()["detail"] == "API tokens cannot accept invitations"
+        assert fake_db.tables["invitations"][0]["status"] == "pendiente"
+        assert fake_db.tables["profiles"][0]["role"] == "editor"
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+
+
+def test_invitation_accept_rejects_unverified_user_without_consuming(fake_db):
+    fake_db.tables["auth.users"] = [
+        {
+            "id": "invitee-1",
+            "email": "invitee@example.com",
+            "email_confirmed_at": None,
+        }
+    ]
+    fake_db.tables["profiles"] = [
+        {"id": "invitee-1", "email": "invitee@example.com", "role": "editor"},
+        {"id": "owner-1", "email": "m@example.com", "role": "owner"},
+    ]
+    fake_db.tables["invitations"] = [_invitation("owner-1", role="admin")]
+    invitee = {
+        "id": "invitee-1",
+        "email": "invitee@example.com",
+        "role": "editor",
+        "establishment_name": None,
+    }
+    try:
+        client = _as_user(invitee)
+        response = client.post("/api/invitations/token/tok-authz/accept")
+        assert response.status_code == 403
+        assert response.json()["detail"] == "Email verification required"
+        assert fake_db.tables["invitations"][0]["status"] == "pendiente"
+        assert fake_db.tables["profiles"][0]["role"] == "editor"
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+
+
+def test_invitation_accept_rpc_failure_keeps_invitation_pending(fake_db, monkeypatch):
+    fake_db.tables["profiles"] = [
+        {"id": "invitee-1", "email": "invitee@example.com", "role": "editor"},
+        {"id": "owner-1", "email": "m@example.com", "role": "owner"},
+    ]
+    fake_db.tables["invitations"] = [_invitation("owner-1", role="admin")]
+
+    class FailingRpc:
+        def execute(self):
+            raise RuntimeError("simulated database failure")
+
+    monkeypatch.setattr(fake_db, "rpc", lambda name, params=None: FailingRpc())
+    invitee = {
+        "id": "invitee-1",
+        "email": "invitee@example.com",
+        "role": "editor",
+        "establishment_name": None,
+    }
+    try:
+        client = _as_user(invitee)
+        response = client.post("/api/invitations/token/tok-authz/accept")
+        assert response.status_code == 503
+        assert response.json()["detail"] == "Invitation could not be completed"
+        assert fake_db.tables["invitations"][0]["status"] == "pendiente"
+        assert fake_db.tables["invitations"][0]["accepted_at"] is None
+        assert fake_db.tables["profiles"][0]["role"] == "editor"
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+
+
+def test_invitation_accept_concurrent_claim_is_rejected(fake_db, monkeypatch):
+    fake_db.tables["profiles"] = [
+        {"id": "invitee-1", "email": "invitee@example.com", "role": "editor"},
+        {"id": "owner-1", "email": "m@example.com", "role": "owner"},
+    ]
+    fake_db.tables["invitations"] = [_invitation("owner-1", role="admin")]
+    original_rpc = fake_db.rpc
+
+    def racing_rpc(name, params=None):
+        # Simulate another concurrent request consuming the invitation right
+        # after this request passed its pre-validation query.
+        fake_db.tables["invitations"][0]["status"] = "aceptada"
+        return original_rpc(name, params)
+
+    monkeypatch.setattr(fake_db, "rpc", racing_rpc)
+    invitee = {
+        "id": "invitee-1",
+        "email": "invitee@example.com",
+        "role": "editor",
+        "establishment_name": None,
+    }
+    try:
+        client = _as_user(invitee)
+        response = client.post("/api/invitations/token/tok-authz/accept")
+        assert response.status_code == 422
+        assert response.json()["detail"] == "Invitation is not valid"
+        # The losing request must not grant a role on top of the consumed token.
+        assert fake_db.tables["profiles"][0]["role"] == "editor"
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+
+
+def test_frontend_uses_supabase_only_for_auth_not_direct_tables():
+    frontend_src = REPO / "frontend/src"
+    assert any(
+        re.search(r"supabase\.auth\s*\.", path.read_text())
+        for path in frontend_src.rglob("*.ts*")
+        if path.is_file()
     )
-    assert created_profile["role"] == "editor"
-    assert created[0]["user_metadata"]["role"] == "editor"
+    for path in frontend_src.rglob("*.ts*"):
+        if not path.is_file():
+            continue
+        text = path.read_text()
+        assert not re.search(r"supabase\s*\.\s*from\s*\(", text), path
+        assert not re.search(r"supabase\s*\.\s*rpc\s*\(", text), path
+        assert not re.search(r"supabase\s*\.\s*storage\b", text), path
 
 
 def test_optional_user_and_require_role_enforce_viewer_read_only(monkeypatch, fake_db):
@@ -234,6 +370,31 @@ def test_guest_dependency_fails_closed():
         asyncio.run(deps_module.get_guest_user())
     assert exc.value.status_code == 401
     assert exc.value.detail == "Not authenticated"
+
+
+def test_notifications_send_targets_only_authenticated_user_email(
+    api_client, seed_db, fake_db, monkeypatch
+):
+    sent = []
+
+    def fake_welcome(email, name, establishment="GPP"):
+        sent.append((email, name, establishment))
+        return {"success": True, "message_id": "msg"}
+
+    monkeypatch.setattr(
+        resend_singleton, "send_welcome_email", fake_welcome, raising=False
+    )
+    response = api_client.post(
+        "/api/notifications/send",
+        json={
+            "type": "welcome",
+            "user_id": "some-other-user",
+            "data": {"name": "X", "establishment_name": "E"},
+        },
+    )
+    assert response.status_code == 200
+    assert sent == [(OWNER["email"], "X", "E")]
+    assert all("some-other-user" not in str(item) for item in sent)
 
 
 def test_sql_authz_hardening_contract_and_014_preserved():
@@ -283,3 +444,34 @@ def test_sql_authz_hardening_contract_and_014_preserved():
     assert "ALTER TABLE public.profiles DROP" not in migration_015
     assert "DELETE FROM" not in migration_015
     assert "DROP TRIGGER IF EXISTS guard_profiles_security_fields ON public.profiles;" in migration_015
+
+    migration_016 = (
+        REPO / "supabase/migrations/016_bootstrap_and_direct_access_hardening.sql"
+    ).read_text()
+    for text in (schema, migration_016):
+        assert "CREATE OR REPLACE FUNCTION public.bootstrap_owner(" in text
+        assert "bootstrap_owner_email_not_verified" in text
+        assert "bootstrap_owner_already_initialized" in text
+        assert "bootstrap_owner_ambiguous_state" in text
+        assert "pg_advisory_xact_lock" in text
+        assert "CREATE OR REPLACE FUNCTION public.accept_invitation(" in text
+        assert "'unverified'::text" in text
+        assert "FROM PUBLIC, anon, authenticated;" in text
+        assert "TO service_role;" in text
+        assert "profiles_single_owner_idx" not in text
+        # No global/default privilege changes that touch foreign/future objects.
+        assert "ON ALL TABLES IN SCHEMA public" not in text
+        assert "ON ALL SEQUENCES IN SCHEMA public" not in text
+        assert "ALTER DEFAULT PRIVILEGES" not in text
+        assert "REVOKE USAGE ON SCHEMA" not in text
+    assert "REVOKE ALL ON FUNCTION public.bootstrap_owner(uuid, text) FROM PUBLIC, anon, authenticated;" in migration_016
+    assert "REVOKE ALL ON FUNCTION public.accept_invitation(uuid, uuid, text, text) FROM PUBLIC, anon, authenticated;" in migration_016
+    for table in (
+        "public.profiles",
+        "public.invitations",
+        "public.evaluations",
+        "public.action_plans",
+        "public.industry_benchmarks",
+        "public.training_records",
+    ):
+        assert table in migration_016

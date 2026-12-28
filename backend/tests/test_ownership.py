@@ -2,6 +2,7 @@
 import base64
 import copy
 import urllib.request
+from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -201,6 +202,64 @@ class FakeQuery:
         raise AssertionError(f"Unsupported fake action: {self.action}")
 
 
+class FakeRpcQuery:
+    def __init__(self, db, name, params):
+        self.db = db
+        self.name = name
+        self.params = params or {}
+
+    def execute(self):
+        if self.name != "accept_invitation":
+            raise AssertionError(f"Unsupported fake rpc: {self.name}")
+        params = self.params
+        invitations = self.db.tables.setdefault("invitations", [])
+        invitation = next(
+            (row for row in invitations if row.get("id") == params.get("p_invitation_id")),
+            None,
+        )
+        if invitation is None:
+            return FakeResult([{"status": "not_found", "role": None}])
+        if invitation.get("status") != "pendiente":
+            return FakeResult([{"status": "invalid", "role": None}])
+        auth_users = self.db.tables.get("auth.users")
+        if auth_users is not None:
+            auth_user = next(
+                (row for row in auth_users if row.get("id") == params.get("p_user_id")),
+                None,
+            )
+            if not auth_user or not auth_user.get("email_confirmed_at"):
+                return FakeResult([{"status": "unverified", "role": None}])
+        role = params.get("p_role")
+        if role not in {"admin", "editor", "viewer"} or invitation.get("role") != role:
+            return FakeResult([{"status": "invalid", "role": None}])
+        invited_email = str(invitation.get("email") or "").strip().lower()
+        target_email = str(params.get("p_user_email") or "").strip().lower()
+        if invited_email != target_email:
+            return FakeResult([{"status": "email_mismatch", "role": None}])
+        profiles = self.db.tables.setdefault("profiles", [])
+        inviter = next(
+            (row for row in profiles if row.get("id") == invitation.get("owner_id")),
+            None,
+        )
+        if not inviter or inviter.get("role") not in {"owner", "admin"}:
+            return FakeResult([{"status": "forbidden", "role": None}])
+        user_id = params.get("p_user_id")
+        profile = next((row for row in profiles if row.get("id") == user_id), None)
+        if profile is None:
+            profiles.append(
+                {
+                    "id": user_id,
+                    "email": params.get("p_user_email"),
+                    "role": role,
+                }
+            )
+        else:
+            profile["role"] = role
+        invitation["status"] = "aceptada"
+        invitation["accepted_at"] = datetime.now(timezone.utc).isoformat()
+        return FakeResult([{"status": "accepted", "role": role}])
+
+
 class FakeDB:
     def __init__(self):
         self.tables = {}
@@ -212,6 +271,9 @@ class FakeDB:
 
     def table(self, name):
         return FakeQuery(self, name)
+
+    def rpc(self, name, params=None):
+        return FakeRpcQuery(self, name, params)
 
 
 @pytest.fixture
@@ -548,90 +610,13 @@ def test_fetch_image_data_rejects_non_http_schemes(monkeypatch):
     assert called == []
 
 
-class FakeAdminAuth:
-    def __init__(self, created_users):
-        self.created_users = created_users
-
-    def create_user(self, payload):
-        self.created_users.append(payload)
-        user_id = "new-user-id"
-        self.created_users[-1]["_user_id"] = user_id
-        return SimpleNamespace(user=SimpleNamespace(id=user_id, email=payload["email"]))
-
-
-class FakeAuthEndpoint:
-    def __init__(self, user_id, user_metadata, admin_auth):
-        self.user_id = user_id
-        self.user_metadata = user_metadata
-        self.admin = admin_auth
-
-    def sign_in_with_password(self, credentials):
-        session = SimpleNamespace(
-            access_token="access-token", refresh_token="refresh-token"
-        )
-        user = SimpleNamespace(
-            id=self.user_id,
-            email=credentials["email"],
-            user_metadata=self.user_metadata,
-        )
-        return SimpleNamespace(session=session, user=user)
-
-
-class FakeAuthClient:
-    def __init__(self, db, created_users, user_metadata=None):
-        self.db = db
-        self.created_users = created_users
-        self.auth = FakeAuthEndpoint(
-            "new-user-id", user_metadata or {}, FakeAdminAuth(created_users)
-        )
-
-    def table(self, name):
-        return self.db.table(name)
-
-
-def _patch_signup(monkeypatch, fake_db, bootstrap_email):
-    created_users = []
-    admin_client = FakeAuthClient(fake_db, created_users)
-    anon_client = FakeAuthClient(fake_db, created_users)
+def test_backend_signup_is_disabled_fail_closed(monkeypatch, fake_db):
+    fake_db.tables["profiles"] = []
+    calls = []
     monkeypatch.setattr(
-        auth_module,
-        "get_settings",
-        lambda: SimpleNamespace(bootstrap_owner_email=bootstrap_email),
+        auth_module, "get_supabase_client", lambda: calls.append("anon")
     )
-    monkeypatch.setattr(
-        auth_module, "get_supabase_client", lambda: anon_client, raising=False
-    )
-    monkeypatch.setattr(
-        auth_module, "get_supabase_admin_client", lambda: admin_client, raising=False
-    )
-    monkeypatch.setattr(
-        auth_module, "get_db", lambda: fake_db, raising=False
-    )
-    return created_users
-
-
-def test_signup_defaults_to_editor_without_bootstrap_email(monkeypatch, fake_db):
-    created_users = _patch_signup(monkeypatch, fake_db, "")
-    response = TestClient(app).post(
-        "/api/auth/signup",
-        json={
-            "email": "new@example.com",
-            "password": "secret123",
-            "establishment_name": "Sede",
-        },
-    )
-    assert response.status_code == 200
-    assert response.json()["user"]["role"] == "editor"
-    assert fake_db.tables["profiles"][0]["role"] == "editor"
-
-
-def test_signup_grants_owner_only_for_configured_bootstrap_email(
-    monkeypatch, fake_db
-):
-    fake_db.tables["profiles"] = [
-        {"id": "existing-user", "email": "existing@example.com", "role": "editor"}
-    ]
-    created_users = _patch_signup(monkeypatch, fake_db, "Owner@Example.com")
+    monkeypatch.setattr(auth_module, "get_db", lambda: calls.append("db"))
     response = TestClient(app).post(
         "/api/auth/signup",
         json={
@@ -640,11 +625,10 @@ def test_signup_grants_owner_only_for_configured_bootstrap_email(
             "establishment_name": "Sede",
         },
     )
-    assert response.status_code == 200
-    assert response.json()["user"]["role"] == "owner"
-    created = [p for p in fake_db.tables["profiles"] if p["id"] == "new-user-id"]
-    assert created and created[0]["role"] == "owner"
-    assert created_users[0]["user_metadata"]["role"] == "owner"
+    assert response.status_code == 403
+    assert response.json()["detail"] == "Self-service signup is disabled"
+    assert calls == []
+    assert fake_db.tables.get("profiles", []) == []
 
 
 def test_sql_profiles_link_and_safe_trigger():

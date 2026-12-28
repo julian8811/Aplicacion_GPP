@@ -8,18 +8,21 @@ Do not commit connection strings or service keys.
 
 The canonical schema is `backend/supabase_schema.sql`. It already contains the
 final definitions from legacy migrations `001`–`005`, `007`, `008`/`009`–`014` and the
-forward authorization hardening in `015` (tables, columns, constraints,
-indexes, RLS policies, auth/profile guards, updated_at triggers and
-least-privilege grants). **Do not run `001`–`005`, `007`, `009`–`015` after it
-on an empty project**: they would only repeat objects already present (the base
-file is the consolidated schema). For an existing database that already applied
-`014`, apply **only** `015_harden_profile_and_invitation_roles.sql`; `014` is
-kept unchanged.
+forward hardening in `015`/`016` (tables, columns, constraints, indexes, RLS
+policies, auth/profile guards, bootstrap/acceptance RPCs, updated_at triggers
+and object-scoped GPP privileges). **Do not run `001`–`005`, `007`, `009`–`016`
+after it on an empty project**: they would only repeat objects already present
+(the base file is the consolidated schema). For an existing database: apply
+`015_harden_profile_and_invitation_roles.sql` only if it has `014` but not
+`015`, then apply `016_bootstrap_and_direct_access_hardening.sql`; `014` and
+`015` are kept unchanged. Apply forward migrations; never edit or mark them as
+applied without per-migration evidence.
 
 1. **Backup/snapshot first** (new project has no backups). Record the Supabase
    project ref outside source control.
 2. **Base schema** (idempotent; creates 21 tables, indexes, RLS, auth trigger,
-   profile security guard trigger, updated_at trigger function/triggers, and grants):
+   profile security guard trigger, explicit SQL bootstrap/acceptance functions,
+   updated_at trigger function/triggers, and object-scoped GPP privileges):
    ```bash
    psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f backend/supabase_schema.sql
    ```
@@ -68,10 +71,25 @@ kept unchanged.
    blocks direct `authenticated`/`anon` profile inserts and changes to `role`,
    `email` or `id`; only `service_role` (backend) may change privileged fields.
    Invitation RLS requires `public.is_manager_role()` (owner/admin) in addition
-   to `owner_id = auth.uid()`. `service_role` is required to bypass RLS in the
-   backend; `authenticated` is row-scoped by policies; `anon` only has `SELECT`
-   on `industry_benchmarks` (public endpoints go through the backend, not direct
-   PostgREST).
+   to `owner_id = auth.uid()`. The base schema omits `ALTER DEFAULT PRIVILEGES`
+   and any `ON ALL TABLES/SEQUENCES` grants; it explicitly revokes privileges on
+   the 21 identified GPP tables from `PUBLIC`, `anon` and `authenticated` and
+   grants them to `service_role`. Foreign objects in `public` are untouched.
+   `service_role` is required for backend/edge DB work (and the direct
+   PostgREST table path is revoked for app tables); the frontend uses Supabase
+   only for Auth. Existing pre-existing default privileges in a target project
+   are not modified by `016` (verify `pg_default_acl` and inherited roles).
+   Auth email confirmation must be enabled in the project; backend
+   `POST /api/auth/signup` is disabled fail-closed. After a real user verifies
+   their email, an operator explicitly runs:
+   ```sql
+   SELECT public.bootstrap_owner('<verified-auth-user-uuid>', '<verified-email>');
+   ```
+   as `service_role`/owner. The function fails closed for unverified/mismatched
+   email, concurrent second initial owner, ambiguous multiple owners or missing
+   profile; retries for the same owner return `already_owner`; later legitimate
+   owners are not globally blocked (explicit service_role promotion still works).
+   Invitation acceptance uses the atomic `public.accept_invitation` RPC.
 
 ## Preflight (fail-closed, read-only)
 
@@ -119,8 +137,11 @@ The password is never passed as a psql argument.
 For environments where `psql` is not available, use the SQL Editor path:
 
 1. **Verify project identity manually in the Supabase UI** (project name
-   `GPP: Healthy` and project ref in the dashboard/URL). SQL files cannot prove
-   which project the SQL Editor is connected to.
+   `GPP: Healthy` and project ref in the dashboard/URL; user reports the GPP
+   Supabase ref as `wkyomxxpwgkqhikmrcif`, not verified from this offline
+   session). SQL files cannot prove which project the SQL Editor is connected to.
+   The Vercel `estudios-patentabilidad` project is a separate Vercel link, not a
+   Supabase project and not confirmed connected to Aplicacion_GPP.
 2. Run the read-only preflight single SELECT `supabase/preflight_editor.sql`.
    It must return `EMPTY`; stop on `NON_EMPTY` or `NO_PUBLIC`.
 3. Run the generated single file `supabase/bootstrap_empty_editor.sql`:
@@ -230,18 +251,20 @@ Emulated Supabase with an `auth.users` table, `auth.uid()` stub reading
   table until an operator diagnoses how it was created and whether history is
   authoritative.
 - **Minimal schema path** `base -> 006 -> 008`, run twice: all exit 0
-  (idempotent) at SQL-component level. **Full replay path** `base -> 001..015`,
+  (idempotent) at SQL-component level. **Full replay path** `base -> 001..016`,
   run twice: all exit 0 after making `002` guard `pg_cron`, `004`/`005`
   idempotent and adding missing indexes/triggers/grants to base schema.
-  Metadata catalog dump (columns, constraints, indexes, policies, triggers) is identical
-  between minimal and full replay (including forward migration `015`).
+  Metadata catalog dump (columns, constraints, indexes, policies, triggers,
+  functions, table grants, default ACL) is identical between minimal and full
+  replay (including forward migrations `015`/`016`).
 - **Local reconciliation (`recon_min`, `recon_full`, `recon_replay`):**
-  `base+006` catalog equals `base+001..015` and equals `base+006` followed by
-  replay `001..015` (diff exit 0, 21 tables / 81 policies / 3 public triggers /
-  7 benchmarks; history schema absent in all three because direct psql files do
-  not write migration versions). Section boundaries: app-schema equivalence
-  only—cron extension/schedule (002/008), edge functions, Storage bucket, and
-  `supabase_migrations` version rows are NOT equivalent.
+  `base+006` catalog equals `base+001..016` and equals `base+006` followed by
+  replay `001..016` (diff exit 0, 21 tables / 81 policies / 3 public triggers /
+  7 benchmarks, functions/grants/default ACL compared; history schema absent in
+  all three because direct psql files do not write migration versions). Section
+  boundaries: app-schema equivalence only—cron extension/schedule (002/008),
+  edge functions, Storage bucket, and `supabase_migrations` version rows are NOT
+  equivalent.
 - **Forward migration 015 (RLS/role hardening) local tests:** on a local DB
   built from the pre-015 base schema + `001..014`, an authenticated editor was
   able to update its own `profiles.role` to `admin` and insert a self-minted
@@ -252,11 +275,42 @@ Emulated Supabase with an `auth.users` table, `auth.uid()` stub reading
   (RLS denied, 0 rows), while manager invitation insert succeeded and
   `service_role` could still change roles. `014` diff against `215a5d6` is
   empty.
-- **Grants/RLS/auth trigger checks:** inserting two `auth.users` rows created
-  profiles with role `editor`; `authenticated` saw only its own evaluation,
-  plan, profile and 7 benchmarks; own insert succeeded; inserting another
-  owner's evaluation was rejected by RLS; `anon` could read benchmarks but got
-  `permission denied` on `evaluations`; `service_role` saw all rows.
+- **Grants/RLS/auth trigger checks (pre-016):** inserting two `auth.users` rows
+  created profiles with role `editor`; `authenticated` saw only its own
+  evaluation, plan, profile and 7 benchmarks; own insert succeeded; inserting
+  another owner's evaluation was rejected by RLS; `anon` could read benchmarks
+  but got `permission denied` on `evaluations`; `service_role` saw all rows.
+- **016 bootstrap/direct-access local tests:** on a fresh base + pre-existing
+  `pg_default_acl` and foreign existing/future table+sequence: base apply exit 0;
+  `pg_default_acl` diff exit 0; foreign table/sequence privilege diff exit 0;
+  `authenticated` could still read/nextval foreign existing and future objects
+  (exit 0) but got `permission denied` on GPP `profiles` (exit 3) and `anon` on
+  `industry_benchmarks` (exit 3); `supabase_auth_admin` inserting into
+  `auth.users` created a `profiles` row with role `editor` (exit 0, no public
+  table grants); `service_role` reads/updates GPP tables (exit 0). On a legacy
+  pre-016 DB (`9b5f0c3` base + `001..015` with old default privileges/foreign
+  objects), `016` applied twice exit 0 with `pg_default_acl` and foreign
+  existing privilege diffs exit 0; future foreign table/sequence kept inherited
+  privileges (effective exit 0); GPP direct access denied (exit 3); Auth trigger
+  and service_role worked. Inherited custom role `gpp_inherited_reader` granted
+  to `authenticated` kept effective `profiles` read (documented residual: cannot
+  revoke without affecting that role; production must verify role memberships).
+  `bootstrap_owner`: authenticated execute denied (exit 3); unverified
+  (`email_confirmed_at NULL`) and wrong email rejected (exit 3 markers);
+  verified explicit user bootstrapped (exit 0, one owner); retry `already_owner`
+  (exit 0); second different concurrent target failed
+  `bootstrap_owner_already_initialized` (exit 3); same-target concurrent retry
+  returned `already_owner` (exit 0) with one owner; later second owner via
+  `service_role` update succeeded; duplicates made the function fail closed
+  `bootstrap_owner_ambiguous_state` (exit 3). `accept_invitation` RPC:
+  authenticated execute denied (exit 3); unverified invitee returned
+  `unverified` without consuming (exit 0, status pendiente); success granted
+  role+accepted (exit 0); retry returned `invalid` (exit 0); injected
+  profile-update failure exited 3 and left invitation pendiente/role unchanged;
+  retry after removing failure succeeded; concurrent same-token second returned
+  `invalid` and only one acceptance resulted. Editor bootstrap applied fresh
+  (exit 0) with 21 tables / 81 policies / 3 triggers / 7 benchmarks and 2
+  bootstrap/accept functions; direct authenticated GPP read denied (exit 3).
 - **Limits:** no live Supabase/TLS connection was attempted (production
   preflight accepts only verified Supabase destinations; no test-only bypass
   exists), so success end-to-end on a real project is unverified. Local
@@ -269,15 +323,15 @@ Emulated Supabase with an `auth.users` table, `auth.uid()` stub reading
 
 - The SQL Editor path (`base + 006`) does **not** write rows in
   `supabase_migrations.schema_migrations`; a future Supabase CLI `db push`
-  against that project would see `001`–`015` as unapplied and replay them.
+  against that project would see `001`–`016` as unapplied and replay them.
 - Current public-schema replay is safe and catalog-identical locally (above),
-  because `002` guards `pg_cron`, `004`/`005` are idempotent, and `007`/`009`–`015`
+  because `002` guards `pg_cron`, `004`/`005` are idempotent, and `007`/`009`–`016`
   converge. This is **not** full equivalence: `002`/`008` can create
   `pg_cron`/`pg_net` and schedule a job when extensions/settings exist in
   Supabase; edge functions/Storage are manual; history rows differ; future
   migrations may not be idempotent. Do not rely on replay as a migration
   strategy.
-- **Do not manually insert/mark `001`–`015` as applied** (or run migration
+- **Do not manually insert/mark `001`–`016` as applied** (or run migration
   repair) without per-migration evidence of equivalence including extensions,
   cron, settings, functions and history—do not edit remote history.
 - Choose one authoritative mechanism before future schema changes: use the
@@ -305,7 +359,12 @@ Emulated Supabase with an `auth.users` table, `auth.uid()` stub reading
   replay compatibility, not required after the base file.
 - `015_harden_profile_and_invitation_roles.sql` is forward-only and idempotent;
   it does not edit `014`. Existing databases that already ran `014` must apply
-  `015` (or re-run the hardened base schema) to close the profile/invitation
-  RLS escalation paths. Direct PostgREST clients still cannot read other users'
-  rows, but policy-level foreign-key ownership checks are not added by `015`
-  (see residual notes in `docs/security/defensive-hardening-review.md`).
+  `015`, then `016`. `016_bootstrap_and_direct_access_hardening.sql` is also
+  forward-only/idempotent: it adds explicit `bootstrap_owner` and atomic
+  `accept_invitation` functions and revokes direct PostgREST privileges on the
+  identified GPP tables only from PUBLIC/anon/authenticated (service_role
+  granted). It does not change existing default privileges, schema usage,
+  sequences or foreign objects. `GRANT`/`REVOKE` apply only to listed GPP
+  tables; any custom role inherited by `authenticated`/`anon` or pre-existing
+  GPP grants from other roles require manual review (documented block). See
+  `docs/security/defensive-hardening-review.md` for residual limitations.

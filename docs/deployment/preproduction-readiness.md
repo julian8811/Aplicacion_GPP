@@ -43,15 +43,22 @@ project); no remote/bootstrap/deploy/config changes performed.
   linked. Vercel integration could belong to another account/team or have been
   removed; cannot verify from this session.
 
-### Supabase
+### Supabase and identity clarification
 
-- Not queried/modified; user session is occupied by another project. No
-  project ref, keys, Auth/Storage/DB state or migration history was accessed.
+- Not queried/modified; user session is occupied by another project. No keys,
+  Auth/Storage/DB state or migration history was accessed or validated remotely.
+- The user clarified that the link identified as GPP was the **Vercel project
+  `estudios-patentabilidad`**, not a Supabase project; its visible content and
+  source are patent-related and no connection to `Aplicacion_GPP` was tested.
+  Do not assume Git is linked to that Vercel project or substitute production.
+- The user reports the verified GPP Supabase project ref as
+  `wkyomxxpwgkqhikmrcif`. This offline session did not connect to or
+  independently validate that ref; confirm it in the dashboard before any SQL.
 
 ## 3. Local proven vs unknown
 
 **Proven locally (offline/mocked/local PostgreSQL 16):**
-- Backend: `compileall` exit 0; `pytest -q` exit 0 — **390 passed**.
+- Backend: `compileall` exit 0; `pytest -q` exit 0 — **395 passed**.
 - Frontend: `tsc --noEmit` exit 0; `vite build` exit 0; guest functional check
   exit 0 (4/4: private `gpp-storage://` persistence, saved doc, renewed signed
   URL on open, external anchor).
@@ -66,16 +73,26 @@ project); no remote/bootstrap/deploy/config changes performed.
   auth-trigger behavior with local stub auth.
 - Legacy migrations `002`/`004`/`005` idempotency changes and base schema
   indexes/triggers/grants verified at SQL-component level.
-- Authz/Roles: backend invitation acceptance rejects non-manager/missing
-  inviters and owner-role invitations; `require_role`/`get_optional_user`
-  enforce viewer read-only with Request; `get_guest_user` fails closed;
-  `/profiles/me` ignores role/email fields; signup owner bootstrap only when no
-  owner profile exists. Frontend admin visibility reads `/profiles/me` from the
-  backend (UI gate only; backend enforces).
+- Authz/Roles: backend `/api/auth/signup` is disabled fail-closed (403, no
+  Admin API call, no `email_confirm: True` bypass); initial owner only via
+  explicit `public.bootstrap_owner(verified_user_id, matching_verified_email)`
+  SQL function (execute revoked from PUBLIC/anon/authenticated; advisory lock;
+  retries idempotent; unverified/mismatch/ambiguous/concurrent-second-owner
+  fail closed; no global single-owner constraint so later explicit owner
+  promotion works). Frontend `useAuth.signup` uses Supabase Auth only; no direct
+  `supabase.from/rpc/storage` table calls. Invitations use atomic
+  `public.accept_invitation` RPC (role grant + token consumption in one
+  transaction; API tokens cannot accept; unverified invitee rejected);
+  `require_role`/`get_optional_user` enforce viewer read-only with Request;
+  `get_guest_user` fails closed; `/profiles/me` ignores role/email fields.
+  Frontend admin visibility reads `/profiles/me` from the backend (UI gate only;
+  backend enforces).
 
 **Unknown / unverified (must not be assumed):**
-- Real Supabase target identity/ref/TLS, hosted Auth trigger/RLS/keys, real DB
-  migration history/state, backups/PITR.
+- Real Supabase target identity/ref/TLS, hosted Auth email-confirmation/trigger/
+  RLS/keys, real DB migration history/state, backups/PITR; the user-reported ref
+  `wkyomxxpwgkqhikmrcif` was not remotely verified here. Inherited custom role
+  memberships on `authenticated`/`anon` were not inspectable here.
 - Real `pg_cron`/`pg_net` availability, schedule creation/execution, edge
   function deployment/DNS, `app.supabase_url`/`app.service_role_key` settings.
 - Real Storage bucket creation/policies, signed URL generation/expiry,
@@ -94,11 +111,11 @@ project); no remote/bootstrap/deploy/config changes performed.
 |---|---|---|
 | Backend hosting | Railway (root `Dockerfile` + `railway.json`) or equivalent container, HTTPS URL + `/health`; owner: backend/DevOps | Not verified; Railway login/URL unknown; old deployment records only |
 | Frontend hosting | Vercel Root Directory `frontend`, `npm run build`, `dist`, Node 22.x; project create/link; owner: frontend/deployer | Account identified; no GPP project found; no deploy |
-| Supabase Auth | Hosted project `GPP: Healthy` (verify ref in UI), Auth keys; profile trigger from base schema; email confirmation/Auth settings and `BOOTSTRAP_OWNER_EMAIL` provisioning window; owner: Supabase admin | Session not used; live Auth/RLS unverified; `/auth/signup` uses admin `email_confirm: True` (residual) |
+| Supabase Auth | Hosted project `GPP: Healthy` (user-reported ref `wkyomxxpwgkqhikmrcif`; verify in UI), Auth keys; profile trigger from base schema; Auth email-confirmation enabled; backend `POST /auth/signup` disabled fail-closed; initial owner via explicit `bootstrap_owner(verified_user_id, matching_email)` SQL; owner: Supabase admin | Session not used; live Auth/RLS/email-confirmation unverified; no remote validation |
 | Supabase Storage | Private bucket `gpp-files` (or `SUPABASE_STORAGE_BUCKET`), 5 MiB, allowed MIME list; backend service role; owner: Supabase admin | Not created/verified |
 | Edge functions | Deploy `check-due-notifications` and `send-email` (Deno imports); owner: Supabase/backend | Not deployed/verified |
 | Cron | Enable `pg_cron`/`pg_net`, set `app.supabase_url`/`app.service_role_key`, run guarded `008` after edge function; owner: Supabase admin | Not verified; local skips without extensions |
-| DB backup/migration mechanism | Snapshot/PITR + decide SQL Editor baseline vs CLI migration runner; apply forward `015` on existing DBs without editing `014`; owner: DB admin/maintainer | New project has no backups; history reconciliation decision pending |
+| DB backup/migration mechanism | Snapshot/PITR + decide SQL Editor baseline vs CLI migration runner; apply forward `015` then `016` on existing DBs without editing `014`/`015`; owner: DB admin/maintainer | New project has no backups; history reconciliation decision pending |
 
 **Environment variables by service and responsible owner (values never shown):**
 - **Vercel (build-time):** `VITE_API_URL` (backend URL; deployer/backend owner),
@@ -108,14 +125,17 @@ project); no remote/bootstrap/deploy/config changes performed.
   `SUPABASE_SERVICE_KEY` (Supabase admin; service key secret), `CORS_ORIGINS`,
   `PORT`, `WEB_CONCURRENCY`, `VERCEL_URL`, `RAILWAY_PUBLIC_DOMAIN` (deployer),
   `SUPABASE_STORAGE_BUCKET`, `UPLOAD_SIGNED_URL_TTL` (backend owner),
-  `BOOTSTRAP_OWNER_EMAIL` (product/security owner), optional `LLM_API_KEY`,
+  optional `LLM_API_KEY`,
   `LLM_BASE_URL`, `LLM_MODEL`, `LLM_TIMEOUT_SECONDS` (product/backend),
   `RESEND_API_KEY`, `RESEND_FROM_EMAIL` (email owner), `GOOGLE_CLIENT_ID`,
   `GOOGLE_CLIENT_SECRET` (auth owner).
 - **Migration administration only:** `SUPABASE_DB_PASSWORD` (DB admin; not in
   frontend; avoid shell history/argv), or `EXPECTED_PROJECT_REF` (maintainer,
   non-secret). Apply `015_harden_profile_and_invitation_roles.sql` after `014`
-  on existing databases; never edit/history-mark 014 or earlier migrations.
+  and `016_bootstrap_and_direct_access_hardening.sql` after `015` on existing
+  databases; never edit/history-mark 014/015 or earlier migrations. Initial owner
+  is promoted only by explicit `SELECT public.bootstrap_owner('<verified-auth-user-uuid>', '<verified-email>');`
+  after Supabase Auth email verification; backend `/auth/signup` is disabled.
 - **Edge/cron secrets/settings:** `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, DB
   settings `app.supabase_url`, `app.service_role_key` (Supabase/email owner).
 
@@ -133,11 +153,17 @@ project); no remote/bootstrap/deploy/config changes performed.
    first, obtain HTTPS API URL, configure CORS, deploy frontend, run smoke
    tests (auth, guest, upload/signed URL, public link, MCP/token, reports) and
    verify before any `main` merge/production promotion.
-4. Keep `#2/#4/#6`, `e749b22`, and `215a5d6` untouched; decide later whether
+4. Keep `#2/#4/#6`, `e749b22`, `215a5d6`, `9b5f0c3` untouched; decide later whether
    consolidated PR to main is preferred to avoid intermediate auto-deploys.
 5. Production auth blockers: verify Supabase Auth email confirmation is enabled
-   or avoid public `/auth/signup` owner bootstrap (provision owner manually and
-   clear `BOOTSTRAP_OWNER_EMAIL`); decide global admin backup scope or tenant
-   isolation; consider disabling/revoking direct PostgREST table access for app
-   tables (frontend only uses Auth + backend) or add FK-ownership RLS checks;
-   apply `015`/hardened base before exposing any direct anon-key table access.
+   (backend `/auth/signup` is already disabled fail-closed); provision initial
+   owner only via `public.bootstrap_owner` with verified auth user id/email;
+   verify no custom role inherited by `authenticated`/`anon` retains GPP table
+   privileges (object-scoped revokes in base/`016` cannot remove inherited
+   roles); confirm `SUPABASE_SERVICE_KEY` is configured server-side (backend
+   DB/Storage path); decide global admin backup scope or tenant isolation
+   (documented, not changed); evaluate/rate-limit `/api/notifications/send`
+   self-only mail and monitor admin `/api/notifications/test`; apply `015`/`016`
+   (or fresh base) before exposing any direct anon-key access. Do not link or
+   assume the Vercel `estudios-patentabilidad` project is connected to
+   `Aplicacion_GPP`; verify the Supabase ref and Vercel project identity in UI.

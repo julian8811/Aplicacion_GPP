@@ -51,9 +51,21 @@ def test_base_schema_has_triggers_indexes_and_grants():
     assert "CREATE INDEX IF NOT EXISTS idx_evaluation_schedules_next_due" in SCHEMA
     assert "CREATE INDEX IF NOT EXISTS idx_evaluation_schedules_created_by" in SCHEMA
     assert "GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;" in SCHEMA
-    assert "GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;" in SCHEMA
-    assert "GRANT SELECT ON public.industry_benchmarks TO anon;" in SCHEMA
-    assert "ALTER DEFAULT PRIVILEGES IN SCHEMA public" in SCHEMA
+    assert "REVOKE ALL PRIVILEGES ON TABLE" in SCHEMA
+    assert "FROM PUBLIC, anon, authenticated;" in SCHEMA
+    assert "GRANT ALL PRIVILEGES ON TABLE" in SCHEMA
+    assert "TO service_role;" in SCHEMA
+    # Fresh base schema must not create global ON ALL grants/default privileges
+    # affecting foreign or future objects.
+    assert "ON ALL TABLES IN SCHEMA public" not in SCHEMA
+    assert "ON ALL SEQUENCES IN SCHEMA public" not in SCHEMA
+    assert "ALTER DEFAULT PRIVILEGES" not in SCHEMA
+    assert "CREATE OR REPLACE FUNCTION public.bootstrap_owner(" in SCHEMA
+    assert "CREATE OR REPLACE FUNCTION public.accept_invitation(" in SCHEMA
+    assert "REVOKE ALL ON FUNCTION public.bootstrap_owner(uuid, text) FROM PUBLIC, anon, authenticated;" in SCHEMA
+    assert "REVOKE ALL ON FUNCTION public.accept_invitation(uuid, uuid, text, text) FROM PUBLIC, anon, authenticated;" in SCHEMA
+    assert "GRANT EXECUTE ON FUNCTION public.bootstrap_owner(uuid, text) TO service_role;" in SCHEMA
+    assert "GRANT EXECUTE ON FUNCTION public.accept_invitation(uuid, uuid, text, text) TO service_role;" in SCHEMA
 
 
 def test_seed_and_legacy_migrations_are_safe_for_replay():
@@ -87,6 +99,22 @@ def test_seed_and_legacy_migrations_are_safe_for_replay():
     assert "CREATE OR REPLACE FUNCTION public.is_manager_role()" in hardening
     assert 'DROP POLICY IF EXISTS "invitations_insert_own" ON public.invitations;' in hardening
     assert "public.is_manager_role()" in hardening
+
+    hardening_016 = (
+        MIGRATIONS / "016_bootstrap_and_direct_access_hardening.sql"
+    ).read_text()
+    assert "CREATE OR REPLACE FUNCTION public.bootstrap_owner(" in hardening_016
+    assert "bootstrap_owner_email_not_verified" in hardening_016
+    assert "bootstrap_owner_ambiguous_state" in hardening_016
+    assert "pg_advisory_xact_lock" in hardening_016
+    assert "CREATE OR REPLACE FUNCTION public.accept_invitation(" in hardening_016
+    assert "FROM PUBLIC, anon, authenticated;" in hardening_016
+    assert "TO service_role;" in hardening_016
+    assert "ON ALL TABLES IN SCHEMA public" not in hardening_016
+    assert "ON ALL SEQUENCES IN SCHEMA public" not in hardening_016
+    assert "ALTER DEFAULT PRIVILEGES" not in hardening_016
+    assert "REVOKE USAGE ON SCHEMA" not in hardening_016
+    assert "profiles_single_owner_idx" not in hardening_016
 
 
 def test_bootstrap_docs_and_script_exist():

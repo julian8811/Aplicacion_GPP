@@ -94,7 +94,7 @@ verified against a live Vercel project.
   `CORS_ORIGINS`, `PORT`, `WEB_CONCURRENCY`, `SUPABASE_STORAGE_BUCKET`,
   `UPLOAD_SIGNED_URL_TTL`, `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`,
   `LLM_TIMEOUT_SECONDS`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL`,
-  `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `BOOTSTRAP_OWNER_EMAIL`,
-  `VERCEL_URL`, `RAILWAY_PUBLIC_DOMAIN`.
+  `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `VERCEL_URL`,
+  `RAILWAY_PUBLIC_DOMAIN` (initial owner is explicit SQL bootstrap, not an env var).
 - Migration administration only: `SUPABASE_DB_PASSWORD` (or an authorized
   Supabase access token/DB connection).

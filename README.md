@@ -126,7 +126,7 @@ El backend incluye pruebas de propiedad/RLS, reglas de negocio de todos los mód
 | `SUPABASE_URL` | Sí | URL del proyecto Supabase. |
 | `SUPABASE_ANON_KEY` | Sí | Clave anónima pública de Supabase. |
 | `SUPABASE_SERVICE_KEY` | Recomendada | Clave service-role para operaciones de servidor con verificación de propiedad; no exponer al cliente. |
-| `BOOTSTRAP_OWNER_EMAIL` | Opcional | Correo que recibe el rol `owner` en `POST /api/auth/signup`; vacío significa que todo registro nace como `editor`. |
+| `BOOTSTRAP_OWNER_EMAIL` | Eliminada | Ya no se usa: `POST /api/auth/signup` está deshabilitado (403); el `owner` inicial se asigna solo con `public.bootstrap_owner(user_id, email)` tras verificar el correo en Supabase Auth. |
 | `CORS_ORIGINS` | Opcional | Orígenes permitidos separados por coma (por ejemplo `http://localhost:8080,https://app.example.com`). |
 | `PORT` | Opcional | Puerto HTTP del backend; por defecto `8080` (Railway lo inyecta automáticamente). |
 | `WEB_CONCURRENCY` | Opcional | Número de workers de Uvicorn; por defecto `2`. |
@@ -135,7 +135,7 @@ El backend incluye pruebas de propiedad/RLS, reglas de negocio de todos los mód
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Opcional | Credenciales para inicio de sesión con Google. |
 | `VERCEL_URL` / `RAILWAY_PUBLIC_DOMAIN` | Opcional | Dominios públicos que se agregan automáticamente a CORS. |
 | `SUPABASE_DB_PASSWORD` | Opcional | Contraseña de base de datos solo para tareas administrativas. |
-| `SUPABASE_STORAGE_BUCKET` | Opcional | Bucket de Supabase Storage para archivos subidos desde Documentos (por defecto `gpp-files`; requiere bucket público/configurado). |
+| `SUPABASE_STORAGE_BUCKET` | Opcional | Bucket privado de Supabase Storage para archivos subidos desde Documentos (por defecto `gpp-files`; requiere bucket privado y URLs firmadas). |
 | `LLM_API_KEY` | Opcional | Clave de un proveedor compatible con OpenAI. Si está vacía, el asistente usa reglas deterministas. |
 | `LLM_BASE_URL` | Opcional | URL base del proveedor LLM (por defecto `https://api.openai.com/v1`). |
 | `LLM_MODEL` | Opcional | Modelo a usar (por defecto `gpt-4o-mini`). |

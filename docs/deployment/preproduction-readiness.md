@@ -164,7 +164,32 @@ project); no remote/bootstrap/deploy/config changes performed.
    roles); confirm `SUPABASE_SERVICE_KEY` is configured server-side (backend
    DB/Storage path); decide global admin backup scope or tenant isolation
    (documented, not changed); evaluate/rate-limit `/api/notifications/send`
-   self-only mail and monitor admin `/api/notifications/test`; apply `015`/`016`
+   self-only mail and monitor admin `/api/notifications/test`; apply `015`/`016`/`017`
    (or fresh base) before exposing any direct anon-key access. Do not link or
    assume the Vercel `estudios-patentabilidad` project is connected to
    `Aplicacion_GPP`; verify the Supabase ref and Vercel project identity in UI.
+
+## Isolated GPP preview plan (pending approval)
+
+- Pin branch `feat/defensive-hardening` at `4425514` for this rehearsal.
+  Build the root Dockerfile and the Vite frontend (`frontend/dist`) from the
+  same revision. Use a separate Vercel project rooted at `frontend` with a
+  dedicated preview origin. Leave Patentabilidad, its aliases and production
+  integrations untouched. Stop if the destination or auto-deploy scope is unclear.
+- Confirm a dedicated Supabase ref and backend environment. Follow
+  [the empty database procedure](../../supabase/BOOTSTRAP_EMPTY.md) only if
+  preflight confirms an empty target. Stop on migration history or existing
+  data until the upgrade path and snapshot are confirmed. Use the service
+  matrix above with preview-only values. Keep outbound mail and cron off
+  until test recipients and schedules are approved.
+- Configure verified test users, Auth redirect allowlist and private Storage.
+  Start the backend first with the exact preview origin allowed by CORS.
+  Confirm HTTPS health and build the UI against that API. Check sign-in,
+  refresh, deep links and signed file access with synthetic data.
+- Verify owner acceptance returns HTTP 409 with an unchanged profile and
+  pending invitation. Verify editor to viewer succeeds once and replay fails.
+  Stop on any cross-environment request or unexpected access.
+- On failure restrict preview access, stop preview jobs and restore the last
+  matching UI/API pair if compatible. For a first preview leave services
+  offline. Preserve logs without secrets and the database for diagnosis.
+  Require separate approval for any restore. Never reverse migrations in place.
